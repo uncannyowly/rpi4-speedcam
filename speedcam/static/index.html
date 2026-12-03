@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speed camera</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+	<h1>Speed camera</h1>
+	<div class="status">
+		<span id="st-conn" class="chip">connecting</span>
+		<span id="st-fps" class="chip">-- fps</span>
+		<span id="st-obj" class="chip">0 moving</span>
+	</div>
+</header>
+
+<main>
+	<section class="viewer-col">
+		<div class="viewer">
+			<img id="stream" src="/stream.mjpg" alt="Live camera view">
+			<canvas id="draw"></canvas>
+		</div>
+		<p id="hint" class="hint">Live view. Hot spots are outlined in amber, the calibration line in blue.</p>
+
+		<div class="toolbar">
+			<button type="button" id="btn-hotspot">Draw hot spot</button>
+			<button type="button" id="btn-close" class="primary" hidden>Close shape</button>
+			<button type="button" id="btn-clear">Clear hot spots</button>
+			<button type="button" id="btn-cal">Calibrate</button>
+			<button type="button" id="btn-settings">Settings</button>
+			<button type="button" id="btn-cancel" hidden>Cancel</button>
+		</div>
+
+		<form id="cal-form" class="panel" hidden>
+			<h2>Measured distance between P1 and P2</h2>
+			<div class="row">
+				<label>Distance <input id="cal-dist" type="number" min="0" step="any" required></label>
+				<label>Unit
+					<select id="cal-unit"><option value="ft">feet</option><option value="m">meters</option></select>
+				</label>
+			</div>
+			<div class="row">
+				<button type="submit" class="primary">Save calibration</button>
+				<button type="button" class="cancel">Cancel</button>
+			</div>
+		</form>
+
+		<form id="settings-form" class="panel" hidden>
+			<h2>Settings</h2>
+			<div class="grid">
+				<label>Speed unit
+					<select id="set-unit"><option value="mph">mph</option><option value="km/h">km/h</option></select>
+				</label>
+				<label>Frame rate (fps) <input id="set-fps" type="number" min="5" max="80" step="1" required></label>
+				<label>Minimum object size (pixels) <input id="set-min" type="number" min="10" max="200000" step="1" required></label>
+				<label>Minimum speed to log (<span id="set-minspeed-unit">mph</span>) <input id="set-minspeed" type="number" min="0" step="any" required></label>
+				<label class="wide">Sensitivity <span id="set-sens-val"></span>
+					<input id="set-sens" type="range" min="1" max="100" step="1">
+				</label>
+			</div>
+			<div class="row">
+				<button type="submit" class="primary">Save settings</button>
+				<button type="button" class="cancel">Cancel</button>
+			</div>
+		</form>
+
+		<p id="msg" class="msg" role="status"></p>
+	</section>
+
+	<aside>
+		<h2>Recent detections</h2>
+		<p id="dets-empty" class="muted">Nothing yet.</p>
+		<ol id="dets" class="dets"></ol>
+	</aside>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

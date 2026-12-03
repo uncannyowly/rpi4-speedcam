@@ -1,0 +1,254 @@
+"use strict";
+
+const W = 1280, H = 960;
+const TO_UNIT = { "mph": 2.2369363, "km/h": 3.6 };
+const $ = (id) => document.getElementById(id);
+
+const img = $("stream"), canvas = $("draw"), ctx = canvas.getContext("2d");
+let cfg = null;
+let mode = "view"; // view | hotspot | cal | cal-form
+let pts = [];
+
+// ---------- coordinates: page click -> image pixel (1280x960) ----------
+function toImage(e) {
+	const r = canvas.getBoundingClientRect();
+	const x = (e.clientX - r.left) * W / r.width;
+	const y = (e.clientY - r.top) * H / r.height;
+	return [Math.round(Math.min(Math.max(x, 0), W)), Math.round(Math.min(Math.max(y, 0), H))];
+}
+
+function resizeCanvas() {
+	const r = canvas.getBoundingClientRect();
+	canvas.width = Math.round(r.width * devicePixelRatio);
+	canvas.height = Math.round(r.height * devicePixelRatio);
+	redraw();
+}
+
+function redraw() {
+	ctx.clearRect(0, 0, canvas.width, canvas.height);
+	if (!pts.length) return;
+	const sx = canvas.width / W, sy = canvas.height / H;
+	const color = mode === "hotspot" ? "#ffc14d" : "#4fb3ff";
+	ctx.lineWidth = 2 * devicePixelRatio;
+	ctx.strokeStyle = color;
+	ctx.fillStyle = color;
+	ctx.beginPath();
+	pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * sx, y * sy) : ctx.moveTo(x * sx, y * sy)));
+	ctx.stroke();
+	ctx.font = `${13 * devicePixelRatio}px system-ui, sans-serif`;
+	pts.forEach(([x, y], i) => {
+		ctx.beginPath();
+		ctx.arc(x * sx, y * sy, 5 * devicePixelRatio, 0, Math.PI * 2);
+		ctx.fill();
+		if (mode !== "hotspot") ctx.fillText(`P${i + 1}`, x * sx + 8 * devicePixelRatio, y * sy - 8 * devicePixelRatio);
+	});
+}
+
+// ---------- modes ----------
+const HINTS = {
+	view: "Live view. Hot spots are outlined in amber, the calibration line in blue.",
+	hotspot: "Click around the area to watch. Close the shape when you have 3 or more points.",
+	cal: "Click P1, then P2: two points along the path with a distance you measured between them.",
+	"cal-form": "Enter the measured distance between P1 and P2.",
+};
+
+function setMode(m) {
+	mode = m;
+	if (m === "view" || m === "hotspot" || m === "cal") pts = [];
+	$("hint").textContent = HINTS[m];
+	$("hint").classList.toggle("active", m !== "view");
+	canvas.classList.toggle("active", m === "hotspot" || m === "cal");
+	$("btn-hotspot").classList.toggle("on", m === "hotspot");
+	$("btn-cal").classList.toggle("on", m === "cal" || m === "cal-form");
+	$("btn-close").hidden = !(m === "hotspot" && pts.length >= 3);
+	$("btn-cancel").hidden = m === "view";
+	$("cal-form").hidden = m !== "cal-form";
+	redraw();
+}
+
+canvas.addEventListener("click", (e) => {
+	if (mode === "hotspot") {
+		pts.push(toImage(e));
+		$("btn-close").hidden = pts.length < 3;
+	} else if (mode === "cal") {
+		pts.push(toImage(e));
+		if (pts.length === 2) {
+			setMode("cal-form");
+			$("cal-dist").focus();
+		}
+	}
+	redraw();
+});
+
+$("btn-hotspot").onclick = () => setMode(mode === "hotspot" ? "view" : "hotspot");
+$("btn-cal").onclick = () => setMode(mode === "cal" ? "view" : "cal");
+$("btn-cancel").onclick = () => setMode("view");
+document.querySelectorAll("form .cancel").forEach((b) => (b.onclick = () => {
+	b.closest("form").hidden = true;
+	setMode("view");
+}));
+
+$("btn-close").onclick = async () => {
+	if (await post({ hotspots: [...cfg.hotspots, pts] }, "Hot spot saved.")) setMode("view");
+};
+
+$("btn-clear").onclick = async () => {
+	if (!cfg.hotspots.length) return showMsg("There are no hot spots. The whole image is watched.");
+	if (!confirm("Remove all hot spots? The whole image will be watched.")) return;
+	await post({ hotspots: [] }, "Hot spots cleared. The whole image is watched.");
+};
+
+$("cal-form").onsubmit = async (e) => {
+	e.preventDefault();
+	const update = { calibration: { p1: pts[0], p2: pts[1], distance: Number($("cal-dist").value), unit: $("cal-unit").value } };
+	if (await post(update, "Calibration saved.")) setMode("view");
+};
+
+// ---------- settings ----------
+$("btn-settings").onclick = () => {
+	const f = $("settings-form");
+	f.hidden = !f.hidden;
+	if (!f.hidden) fillSettings();
+};
+
+function fillSettings() {
+	const s = cfg.settings;
+	$("set-unit").value = s.unit;
+	$("set-fps").value = s.fps;
+	$("set-min").value = s.min_object_px;
+	$("set-sens").value = s.sensitivity;
+	$("set-sens-val").textContent = s.sensitivity;
+	$("set-minspeed-unit").textContent = s.unit;
+	$("set-minspeed").value = +(s.min_log_speed_mps * TO_UNIT[s.unit]).toFixed(1);
+}
+
+$("set-sens").oninput = () => ($("set-sens-val").textContent = $("set-sens").value);
+$("set-unit").onchange = () => {
+	const old = $("set-minspeed-unit").textContent, unit = $("set-unit").value;
+	const mps = Number($("set-minspeed").value) / TO_UNIT[old];
+	$("set-minspeed-unit").textContent = unit;
+	$("set-minspeed").value = +(mps * TO_UNIT[unit]).toFixed(1);
+};
+
+$("settings-form").onsubmit = async (e) => {
+	e.preventDefault();
+	const unit = $("set-unit").value;
+	const settings = {
+		unit,
+		fps: Number($("set-fps").value),
+		min_object_px: Number($("set-min").value),
+		sensitivity: Number($("set-sens").value),
+		min_log_speed_mps: Number($("set-minspeed").value) / TO_UNIT[unit],
+	};
+	if (await post({ settings }, "Settings saved.")) $("settings-form").hidden = true;
+};
+
+// ---------- server ----------
+async function post(update, okText) {
+	try {
+		const r = await fetch("/api/config", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(update),
+		});
+		const data = await r.json();
+		if (!r.ok) {
+			showMsg(data.error || "The camera rejected that change.", true);
+			return false;
+		}
+		cfg = data;
+		showMsg(okText);
+		return true;
+	} catch (err) {
+		showMsg("Could not reach the camera. Check that it is running.", true);
+		return false;
+	}
+}
+
+function showMsg(text, isError = false) {
+	const m = $("msg");
+	m.textContent = text;
+	m.className = "msg " + (isError ? "error" : "ok");
+}
+
+// ---------- detections ----------
+function fmtTime(iso) {
+	const d = new Date(iso);
+	if (isNaN(d)) return iso;
+	const sameDay = d.toDateString() === new Date().toDateString();
+	return sameDay ? d.toLocaleTimeString() : d.toLocaleString();
+}
+
+function detItem(row, isNew) {
+	const li = document.createElement("li");
+	if (isNew) li.className = "new";
+	const a = document.createElement("a");
+	a.href = "/" + row.snapshot;
+	a.target = "_blank";
+	const im = document.createElement("img");
+	im.loading = "lazy";
+	im.alt = `Snapshot at ${row.speed} ${row.unit}`;
+	im.src = "/" + row.snapshot;
+	a.append(im);
+	const info = document.createElement("div");
+	const sp = document.createElement("span");
+	sp.className = "speed";
+	sp.textContent = `${row.speed} ${row.unit}`;
+	const dir = document.createElement("span");
+	dir.className = "dir";
+	dir.textContent = row.direction;
+	const when = document.createElement("div");
+	when.className = "muted";
+	when.textContent = fmtTime(row.time);
+	info.append(sp, dir, when);
+	if (row.confidence === "low") {
+		const tag = document.createElement("span");
+		tag.className = "tag";
+		tag.textContent = "low confidence";
+		info.append(tag);
+	}
+	li.append(a, info);
+	return li;
+}
+
+function addDetection(row, isNew) {
+	const list = $("dets");
+	list.prepend(detItem(row, isNew));
+	while (list.children.length > 50) list.lastChild.remove();
+	$("dets-empty").hidden = true;
+}
+
+// ---------- live connection ----------
+function connect() {
+	const es = new EventSource("/api/events");
+	es.onopen = () => {
+		$("st-conn").textContent = "live";
+		$("st-conn").className = "chip live";
+	};
+	es.onerror = () => {
+		$("st-conn").textContent = "reconnecting";
+		$("st-conn").className = "chip down";
+	};
+	es.addEventListener("status", (e) => {
+		const s = JSON.parse(e.data);
+		$("st-fps").textContent = `${Math.round(s.fps)} fps`;
+		$("st-obj").textContent = `${s.objects} moving`;
+	});
+	es.addEventListener("detection", (e) => addDetection(JSON.parse(e.data), true));
+}
+
+img.addEventListener("error", () => setTimeout(() => (img.src = "/stream.mjpg?" + Date.now()), 2000));
+window.addEventListener("resize", resizeCanvas);
+new ResizeObserver(resizeCanvas).observe(canvas);
+
+(async function init() {
+	try {
+		cfg = await (await fetch("/api/config")).json();
+		const rows = await (await fetch("/api/detections?n=50")).json();
+		rows.reverse().forEach((r) => addDetection(r, false));
+	} catch (err) {
+		showMsg("Could not load the camera settings.", true);
+	}
+	setMode("view");
+	connect();
+})();

@@ -1,0 +1,143 @@
+:root {
+	--bg: #111417;
+	--panel: #1b2025;
+	--line: #2c333a;
+	--text: #e6e9ec;
+	--muted: #8d98a3;
+	--accent: #4fb3ff;
+	--amber: #ffc14d;
+	--ok: #5fd07a;
+	--bad: #ff6b6b;
+	color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--line);
+}
+
+h1 { font-size: 1.2rem; margin: 0; letter-spacing: 0.02em; }
+h2 { font-size: 1rem; margin: 0 0 10px; }
+
+.status { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+	font-size: 0.8rem;
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+.chip.live { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.chip.down { color: var(--bad); }
+
+main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 320px;
+	gap: 16px;
+	padding: 16px;
+	max-width: 1500px;
+	margin: 0 auto;
+}
+
+.viewer {
+	position: relative;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	background: #000;
+	border-radius: 8px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+}
+.viewer img, .viewer canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+.viewer canvas { pointer-events: none; }
+.viewer canvas.active { pointer-events: auto; cursor: crosshair; }
+
+.hint { color: var(--muted); margin: 8px 0; min-height: 1.45em; }
+.hint.active { color: var(--amber); }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+
+button {
+	font: inherit;
+	color: var(--text);
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	padding: 7px 14px;
+	cursor: pointer;
+}
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #06121c; font-weight: 600; }
+button.on { border-color: var(--amber); color: var(--amber); }
+
+.panel {
+	margin-top: 12px;
+	padding: 14px;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.grid .wide { grid-column: 1 / -1; }
+label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 0.85rem; }
+input, select {
+	font: inherit;
+	color: var(--text);
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	padding: 6px 8px;
+	min-width: 0;
+}
+input[type="range"] { padding: 0; }
+
+.msg { min-height: 1.45em; margin: 10px 0 0; }
+.msg.error { color: var(--bad); }
+.msg.ok { color: var(--ok); }
+
+aside {
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	padding: 14px;
+	align-self: start;
+	max-height: calc(100vh - 100px);
+	overflow-y: auto;
+}
+.muted { color: var(--muted); }
+.dets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dets li { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: center; }
+.dets img { width: 112px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; display: block; background: #000; }
+.dets .speed { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dets .dir { color: var(--muted); margin-left: 6px; }
+.tag { display: inline-block; font-size: 0.75rem; color: var(--amber); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-top: 2px; }
+.dets li.new { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--accent) 25%, transparent); } to { background: transparent; } }
+
+@media (max-width: 700px) {
+	main { grid-template-columns: 1fr; padding: 12px; }
+	aside { max-height: none; }
+}
