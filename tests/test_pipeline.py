@@ -13,12 +13,12 @@ CAL = Calibration.from_input((100, 480), (1100, 480), 10, "m")
 T0 = datetime(2026, 12, 3, 12, 0, 0)
 
 
-def run(objects, n_frames, cfg=None):
+def run(objects, n_frames, cfg=None, lores=(640, 480)):
 	cfg = cfg or Config(hotspots=[], calibration=CAL, settings=Settings())
 	p = Pipeline(cfg)
 	detections, seen = [], []
-	for main, lores, t_ns in make_frames(objects, n_frames):
-		r = p.process(main, lores, t_ns, T0 + timedelta(microseconds=t_ns / 1000))
+	for main, small, t_ns in make_frames(objects, n_frames, lores=lores):
+		r = p.process(main, small, t_ns, T0 + timedelta(microseconds=t_ns / 1000))
 		detections += r.detections
 		seen += r.objects
 	return detections, seen
@@ -80,3 +80,26 @@ def test_overlay_draws():
 	cfg = Config(hotspots=[[(10, 10), (200, 10), (200, 200)]], calibration=CAL, settings=Settings())
 	draw_live(frame, cfg, [LiveObject(1, (500, 400, 80, 60), 5.0)], 59.8)
 	assert frame.any()
+
+
+@pytest.mark.parametrize("vx", [500, -500])
+def test_speed_at_production_detection_size(vx):
+	# the camera delivers a 320x240 detection stream; accuracy must hold there too
+	dets, _ = run([Obj(-100 if vx > 0 else 1380, 450, vx)], 190, lores=(320, 240))
+	assert len(dets) == 1
+	assert dets[0].speed.mps == pytest.approx(5.0, rel=0.02)
+
+
+def test_two_objects_at_production_detection_size():
+	dets, _ = run([Obj(-100, 300, 500), Obj(1380, 700, -300)], 310, lores=(320, 240))
+	assert sorted(round(d.speed.mps, 1) for d in dets) == [3.0, 5.0]
+
+
+def test_overlay_text_renders_arrow_as_ascii():
+	# OpenCV's Hershey fonts are ASCII-only; "→" came out as "???" on real snapshots
+	from speedcam.overlay import draw_detection
+	a = np.zeros((960, 1280, 3), np.uint8)
+	b = a.copy()
+	draw_detection(a, (500, 400, 80, 60), "8.7 mph L→R")
+	draw_detection(b, (500, 400, 80, 60), "8.7 mph L->R")
+	assert (a == b).all()

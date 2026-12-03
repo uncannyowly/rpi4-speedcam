@@ -9,8 +9,13 @@ import numpy as np
 from .geometry import LORES_SIZE, MAIN_SIZE, Point, edge_band, hotspot_mask
 
 _OPEN = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-_CLOSE = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+_CLOSE = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))  # tuned at 640 px wide; scaled per size
 WARMUP_FRAMES = 30  # a fresh background model calls everything motion; learn quietly first
+
+
+def _odd(n: float) -> int:
+	n = max(3, round(n))
+	return n if n % 2 else n + 1
 
 
 @dataclass(frozen=True)
@@ -27,13 +32,16 @@ class MotionDetector:
 		self.sx = main_size[0] / lores_size[0]
 		self.sy = main_size[1] / lores_size[1]
 		self.main_size = main_size
+		k = lores_size[0] / 640  # kernels and edge band were tuned on 640 px wide frames
+		self._close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_odd(9 * k),) * 2)
+		self._band_px = max(2, round(3 * k))
 		self._bg = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=28, detectShadows=False)
 		self._frames = 0
 		self.configure([], 28.0, 1500)
 
 	def configure(self, hotspots, var_threshold: float, min_object_px: int) -> None:
 		self._mask = hotspot_mask(hotspots, self.lores_size, self.main_size)
-		self._band = edge_band(self._mask)
+		self._band = edge_band(self._mask, self._band_px)
 		self._bg.setVarThreshold(float(var_threshold))
 		self._min_area = min_object_px / (self.sx * self.sy)  # in lores px^2
 
@@ -49,7 +57,7 @@ class MotionDetector:
 		_, fg = cv2.threshold(fg, 127, 255, cv2.THRESH_BINARY)
 		fg = cv2.bitwise_and(fg, self._mask)
 		fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, _OPEN)
-		fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, _CLOSE)
+		fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, self._close)
 		fg = cv2.bitwise_and(fg, self._mask)  # closing can spill past a hot spot edge
 		contours, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 		blobs = []

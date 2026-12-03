@@ -24,7 +24,7 @@ class Settings:
 	min_object_px: int = 1500
 	sensitivity: int = 50
 	min_log_speed_mps: float = 0.5
-	fps: int = 60
+	fps: int = 30  # measured: 60 held only while the Pi was not throttling; raise it in Settings with good power
 
 	@property
 	def var_threshold(self) -> float:

@@ -28,7 +28,7 @@ class Obj:
 		return self.x0 + dx
 
 
-def make_frames(objects, n_frames: int, fps: int = 60, bg_frames: int = 40) -> Iterator[tuple[np.ndarray, np.ndarray, int]]:
+def make_frames(objects, n_frames: int, fps: int = 60, bg_frames: int = 40, lores=LORES) -> Iterator[tuple[np.ndarray, np.ndarray, int]]:
 	"""Yield (main_bgr, lores_gray, t_ns): bg_frames empty frames, then n_frames with the objects moving."""
 	dt = 1e9 / fps
 	for i in range(bg_frames + n_frames):
@@ -42,5 +42,5 @@ def make_frames(objects, n_frames: int, fps: int = 60, bg_frames: int = 40) -> I
 				x1, x2 = max(x, 0), min(x + o.w, MAIN[0])
 				if x2 > x1:
 					main[int(o.y):int(o.y) + o.h, x1:x2] = 255
-		lores = cv2.resize(cv2.cvtColor(main, cv2.COLOR_BGR2GRAY), LORES, interpolation=cv2.INTER_AREA)
-		yield main, lores, int(i * dt)
+		small = cv2.resize(cv2.cvtColor(main, cv2.COLOR_BGR2GRAY), lores, interpolation=cv2.INTER_AREA)
+		yield main, small, int(i * dt)

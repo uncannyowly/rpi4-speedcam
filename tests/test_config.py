@@ -62,3 +62,8 @@ def test_apply_update_rejects_bad_unit():
 def test_var_threshold():
 	assert Settings(sensitivity=50).var_threshold == pytest.approx(28.0)
 	assert Settings(sensitivity=100).var_threshold == pytest.approx(8.0)
+
+
+def test_default_fps_is_30():
+	# 60 fps dropped frames once the Pi throttled (under-voltage, 80 C); 30 held with motion in view
+	assert Settings().fps == 30

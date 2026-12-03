@@ -40,17 +40,23 @@ class Pipeline:
 	modify it after process() (draw overlays on a copy)."""
 
 	def __init__(self, cfg: Config):
-		self.detector = MotionDetector()
+		self.detector: MotionDetector | None = None  # sized from the first frame
 		self.tracker = Tracker()
 		self._best: dict[int, tuple[float, np.ndarray, tuple]] = {}  # track id -> (dist to midpoint, frame, bbox)
 		self.set_config(cfg)
 
 	def set_config(self, cfg: Config) -> None:
 		self.cfg = cfg
-		s = cfg.settings
-		self.detector.configure(cfg.hotspots, s.var_threshold, s.min_object_px)
+		if self.detector is not None:
+			s = cfg.settings
+			self.detector.configure(cfg.hotspots, s.var_threshold, s.min_object_px)
 
 	def process(self, main_bgr: np.ndarray, lores_gray: np.ndarray, t_ns: int, wall: datetime) -> FrameResult:
+		if self.detector is None:
+			h, w = lores_gray.shape[:2]
+			mh, mw = main_bgr.shape[:2]
+			self.detector = MotionDetector((w, h), (mw, mh))
+			self.set_config(self.cfg)
 		cal = self.cfg.calibration
 		ended = self.tracker.update(self.detector.detect(lores_gray), t_ns)
 

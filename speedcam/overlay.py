@@ -14,6 +14,8 @@ DET = (60, 60, 255)  # red
 
 
 def text(frame, s: str, org, color=(255, 255, 255), scale=0.8) -> None:
+	# OpenCV's Hershey fonts are ASCII-only: anything else prints as "?"
+	s = s.replace("→", "->").encode("ascii", "replace").decode("ascii")
 	x, y = int(org[0]), int(org[1])
 	cv2.putText(frame, s, (x, y), FONT, scale, (0, 0, 0), 4, cv2.LINE_AA)
 	cv2.putText(frame, s, (x, y), FONT, scale, color, 2, cv2.LINE_AA)
