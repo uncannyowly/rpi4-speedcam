@@ -37,8 +37,10 @@ else has it, the speed camera says "Camera is in use by another program" and exi
 
 Each moving object is followed frame to frame. Its position along the P1 to P2 line is
 fitted against the camera's own capture time for every frame, and the slope times your
-measured scale is the speed. Frames where the object is cut off by the image edge or a
-hot spot edge are left out. A pass is logged only if it was seen in at least 6 usable
+measured scale is the speed. Frames where the object's front or back is cut off (by the
+image edge or a hot spot edge) are left out; a hot spot that only trims the top or bottom
+of passing objects is fine. When two objects pass each other and merge into one blob for
+a moment, neither track uses those frames and both carry on afterwards. A pass is logged only if it was seen in at least 6 usable
 frames and covered at least 15% of the calibration length; passes that don't fit a
 straight line well (R² under 0.97) are marked "low confidence".
 

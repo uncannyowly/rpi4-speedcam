@@ -47,20 +47,28 @@ def config_to_json(cfg: Config) -> dict:
 	}
 
 
-def _from_json(data: dict) -> Config:
-	cal = data.get("calibration")
-	return Config(
-		hotspots=[[tuple(map(float, p)) for p in poly] for poly in data.get("hotspots", [])],
-		calibration=None if not cal else Calibration(tuple(map(float, cal["p1"])), tuple(map(float, cal["p2"])), float(cal["distance_m"])),
-		settings=Settings(**data.get("settings", {})),
-	)
+def _from_json(data) -> Config:
+	"""Build a Config through the same checks the web page's updates go through."""
+	if not isinstance(data, dict):
+		raise ValueError("expected a JSON object")
+	update = dict(data)
+	cal = update.get("calibration")
+	if isinstance(cal, dict):
+		if "distance_m" not in cal:
+			raise ValueError("calibration is missing distance_m")
+		update["calibration"] = {"p1": cal.get("p1"), "p2": cal.get("p2"), "distance": cal["distance_m"], "unit": "m"}
+	return apply_update(Config(), update)
 
 
 def load_config(path: Path) -> Config:
+	"""Load config.json; raise ValueError with a readable reason if it is damaged or invalid."""
 	path = Path(path)
 	if not path.exists():
 		return Config()
-	return _from_json(json.loads(path.read_text()))
+	try:
+		return _from_json(json.loads(path.read_text()))
+	except (ValueError, TypeError, KeyError) as e:
+		raise ValueError(f"{path} is invalid: {e}. Fix it or delete it to start fresh.") from None
 
 
 def save_config(cfg: Config, path: Path) -> None:

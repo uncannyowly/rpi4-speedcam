@@ -39,11 +39,30 @@ class MotionDetector:
 		self._frames = 0
 		self.configure([], 28.0, 1500)
 
-	def configure(self, hotspots, var_threshold: float, min_object_px: int) -> None:
+	def configure(self, hotspots, var_threshold: float, min_object_px: int, path_dir=None) -> None:
+		"""path_dir: unit vector of the calibration line (main px), or None if not calibrated.
+		With a direction, only cuts across the path (at an object's leading or trailing end)
+		make a frame unusable; a cut running along the path doesn't move the centroid along it."""
 		self._mask = hotspot_mask(hotspots, self.lores_size, self.main_size)
 		self._band = edge_band(self._mask, self._band_px)
 		self._bg.setVarThreshold(float(var_threshold))
 		self._min_area = min_object_px / (self.sx * self.sy)  # in lores px^2
+		self._path = None
+		if path_dir is not None:
+			ux, uy = path_dir[0] / self.sx, path_dir[1] / self.sy
+			n = (ux * ux + uy * uy) ** 0.5
+			self._path = (ux / n, uy / n)
+
+	def _cut_off(self, filled: np.ndarray, x: int, y: int) -> bool:
+		ys, xs = np.nonzero(filled)
+		contact = self._band[y + ys, x + xs] > 0
+		if not contact.any():
+			return False
+		if self._path is None:
+			return True
+		proj = xs * self._path[0] + ys * self._path[1]
+		lo, hi = proj.min(), proj.max()
+		return any(contact[end].mean() > 0.5 for end in (proj <= lo + 1.0, proj >= hi - 1.0))
 
 	def _to_main(self, x: float, y: float) -> Point:
 		# lores pixel centre -> main pixel centre
@@ -70,7 +89,7 @@ class MotionDetector:
 				continue
 			m = cv2.moments(filled, binaryImage=True)
 			cx, cy = x + m["m10"] / m["m00"], y + m["m01"] / m["m00"]
-			touches = bool(cv2.countNonZero(cv2.bitwise_and(filled, self._band[y:y + h, x:x + w])))
+			touches = self._cut_off(filled, x, y)
 			blobs.append(Blob(
 				bbox=(round(x * self.sx), round(y * self.sy), round(w * self.sx), round(h * self.sy)),
 				centroid=self._to_main(cx, cy),

@@ -51,6 +51,20 @@ def fit_speed(samples: Sequence[Sample], cal: Calibration, min_frames: int = 6, 
 	)
 
 
+LIVE_WINDOW_S = 2.0
+
+
+def live_speed(samples: Sequence[Sample], cal: Calibration, window_s: float = LIVE_WINDOW_S) -> SpeedResult | None:
+	"""Speed over the last window_s seconds only: cheap per frame and follows speed changes."""
+	if not samples:
+		return None
+	cutoff = samples[-1].t_ns - int(window_s * 1e9)
+	start = len(samples)
+	while start > 0 and samples[start - 1].t_ns >= cutoff:
+		start -= 1
+	return fit_speed(samples[start:], cal)
+
+
 def direction_label(direction: int, cal: Calibration) -> str:
 	ux, uy = cal.unit_vec
 	if abs(ux) >= abs(uy):

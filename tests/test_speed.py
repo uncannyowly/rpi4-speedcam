@@ -67,3 +67,14 @@ def test_vertical_label():
 	cal = Calibration.from_input((640, 100), (640, 900), 10, "m")
 	assert direction_label(1, cal) == "toward P2"
 	assert direction_label(-1, cal) == "toward P1"
+
+
+def test_live_speed_uses_recent_window():
+	from speedcam.speed import live_speed
+	# 1 s at 200 px/s (2 m/s), then 2 s at 400 px/s (4 m/s)
+	samples, x = [], 300.0
+	for i in range(180):
+		samples.append(Sample(int(i / FPS * 1e9), (x, 500.0), True))
+		x += (200 if i < 60 else 400) / FPS
+	assert live_speed(samples, CAL).mps == pytest.approx(4.0, rel=0.02)
+	assert fit_speed(samples, CAL).mps < 3.8  # the whole-track fit blends both

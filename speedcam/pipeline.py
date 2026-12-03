@@ -9,7 +9,7 @@ import numpy as np
 from .config import Config
 from .motion import MotionDetector
 from .overlay import draw_detection
-from .speed import SpeedResult, direction_label, fit_speed, format_speed
+from .speed import SpeedResult, direction_label, fit_speed, format_speed, live_speed
 from .tracker import Tracker
 
 
@@ -49,7 +49,8 @@ class Pipeline:
 		self.cfg = cfg
 		if self.detector is not None:
 			s = cfg.settings
-			self.detector.configure(cfg.hotspots, s.var_threshold, s.min_object_px)
+			path_dir = cfg.calibration.unit_vec if cfg.calibration else None
+			self.detector.configure(cfg.hotspots, s.var_threshold, s.min_object_px, path_dir)
 
 	def process(self, main_bgr: np.ndarray, lores_gray: np.ndarray, t_ns: int, wall: datetime) -> FrameResult:
 		if self.detector is None:
@@ -72,7 +73,7 @@ class Pipeline:
 					best = self._best.get(track.id)
 					if best is None or d < best[0]:
 						self._best[track.id] = (d, main_bgr, track.bbox)
-				r = fit_speed(track.samples, cal)
+				r = live_speed(track.samples, cal)
 				mps = r.mps if r else None
 			objects.append(LiveObject(track.id, track.bbox, mps))
 

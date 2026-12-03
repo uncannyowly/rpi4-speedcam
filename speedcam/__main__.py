@@ -37,7 +37,12 @@ def main(argv=None) -> int:
 	ap.add_argument("--data", type=Path, default=home / "data")
 	args = ap.parse_args(argv)
 
-	rt = Runtime(load_config(args.config), args.config, DetectionStore(args.data))
+	try:
+		cfg = load_config(args.config)
+	except ValueError as e:
+		print(e, file=sys.stderr)
+		return 1
+	rt = Runtime(cfg, args.config, DetectionStore(args.data))
 	try:
 		cam = Camera(rt.cfg.settings.fps)
 	except CameraBusyError:

@@ -103,3 +103,20 @@ def test_overlay_text_renders_arrow_as_ascii():
 	draw_detection(a, (500, 400, 80, 60), "8.7 mph L→R")
 	draw_detection(b, (500, 400, 80, 60), "8.7 mph L->R")
 	assert (a == b).all()
+
+
+def test_speed_when_object_taller_than_hotspot():
+	# a strip over the road shorter than the vehicles: every frame is clipped top and bottom
+	cfg = Config(hotspots=[[(0, 440), (1280, 440), (1280, 500), (0, 500)]], calibration=CAL, settings=Settings())
+	dets, _ = run([Obj(-100, 420, 500, h=120)], 190, cfg)
+	assert len(dets) == 1
+	assert dets[0].speed.mps == pytest.approx(5.0, rel=0.02)
+
+
+def test_crossing_objects_two_speeds():
+	# opposite directions on overlapping rows: the blobs merge while the objects pass each other
+	dets, _ = run([Obj(-100, 420, 500), Obj(1380, 440, -300)], 320)
+	assert len(dets) == 2
+	by_label = {d.label: d.speed.mps for d in dets}
+	assert by_label["L→R"] == pytest.approx(5.0, rel=0.02)
+	assert by_label["R→L"] == pytest.approx(3.0, rel=0.02)

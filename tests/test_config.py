@@ -67,3 +67,22 @@ def test_var_threshold():
 def test_default_fps_is_30():
 	# 60 fps dropped frames once the Pi throttled (under-voltage, 80 C); 30 held with motion in view
 	assert Settings().fps == 30
+
+
+@pytest.mark.parametrize(
+	"text",
+	[
+		"{not json",
+		'{"calibration": {"p1": [500, 480], "p2": [500, 480], "distance_m": 10}}',
+		'{"settings": {"unit": "kph"}}',
+		'{"settings": {"fps": 0}}',
+		'{"hotspots": [[[0, 0], [10, 10]]]}',
+		'{"surprise": 1}',
+	],
+)
+def test_load_config_rejects_bad_file(tmp_path, text):
+	# a hand-edited config.json must fail at start with a readable message, not crash later
+	path = tmp_path / "config.json"
+	path.write_text(text)
+	with pytest.raises(ValueError):
+		load_config(path)

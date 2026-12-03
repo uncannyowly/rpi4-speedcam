@@ -14,9 +14,9 @@ def frame(rect=None):
 	return f
 
 
-def detector(hotspots=(), min_object_px=1500):
+def detector(hotspots=(), min_object_px=1500, path_dir=None):
 	d = MotionDetector()
-	d.configure(list(hotspots), 28.0, min_object_px)
+	d.configure(list(hotspots), 28.0, min_object_px, path_dir)
 	for _ in range(40):
 		d.detect(frame())
 	return d
@@ -63,3 +63,32 @@ def test_no_phantom_blob_while_learning():
 	d = MotionDetector()
 	d.configure(LEFT_HALF, 28.0, 1500)
 	assert d.detect(frame()) == []
+
+
+STRIP = [[(0, 380), (1280, 380), (1280, 460), (0, 460)]]  # main px; lores rows 190..230
+ALONG_X = (1.0, 0.0)
+
+
+def test_cut_along_path_still_usable():
+	# box taller than the strip: clipped top and bottom, parallel to a left-right path
+	blobs = run(detector(STRIP, path_dir=ALONG_X), [(280, 180, 40, 60), (290, 180, 40, 60)])
+	assert len(blobs) == 1
+	assert blobs[0].touches_edge is False
+
+
+def test_cut_counts_without_path_direction():
+	blobs = run(detector(STRIP), [(280, 180, 40, 60), (290, 180, 40, 60)])
+	assert len(blobs) == 1
+	assert blobs[0].touches_edge is True
+
+
+def test_cut_across_path_unusable_with_direction():
+	blobs = run(detector(LEFT_HALF, path_dir=ALONG_X), [(285, 200, 60, 30), (290, 200, 60, 30)])
+	assert len(blobs) == 1
+	assert blobs[0].touches_edge is True
+
+
+def test_bottom_frame_edge_along_path_usable():
+	blobs = run(detector(path_dir=ALONG_X), [(300, 450, 40, 30), (305, 450, 40, 30)])
+	assert len(blobs) == 1
+	assert blobs[0].touches_edge is False

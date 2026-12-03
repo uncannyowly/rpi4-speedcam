@@ -17,7 +17,7 @@ def test_follows_single_object():
 
 
 def test_track_ends_after_misses():
-	tr = Tracker()
+	tr = Tracker(max_missed=5)
 	for i in range(10):
 		tr.update([blob(100 + 10 * i, 300)], i * DT)
 	ended = []
@@ -50,3 +50,45 @@ def test_edge_samples_unusable():
 	tr = Tracker()
 	tr.update([blob(100, 300, touches=True)], 0)
 	assert tr.active[0].samples[0].usable is False
+
+
+def test_track_samples_capped():
+	# continuous motion (a dog, kids) must not grow a track forever
+	tr = Tracker(max_samples=50)
+	for i in range(80):
+		tr.update([blob(100 + i, 300)], i * DT)
+	samples = tr.active[0].samples
+	assert len(samples) == 50
+	assert samples[0].centroid == (130.0, 300.0)
+	assert samples[-1].centroid == (179.0, 300.0)
+
+
+def test_default_coasts_through_short_gaps():
+	# two crossing vehicles hide each other for a few frames; their tracks must survive it
+	tr = Tracker()
+	for i in range(10):
+		tr.update([blob(100 + 10 * i, 300)], i * DT)
+	for i in range(10, 25):
+		assert tr.update([], i * DT) == []
+	assert len(tr.update([], 25 * DT)) == 1
+
+
+def test_prediction_keeps_fast_crossing_objects_apart():
+	# A moves right and B left at 60 px/frame on rows 20 px apart; matching on last position would swap them
+	tr = Tracker()
+	for i in range(8):
+		tr.update([blob(20 + 60 * i, 300), blob(440 - 60 * i, 320)], i * DT)
+	for t in tr.active:
+		xs = [s.centroid[0] for s in t.samples]
+		ys = {s.centroid[1] for s in t.samples}
+		assert len(ys) == 1
+		assert xs == sorted(xs) or xs == sorted(xs, reverse=True)
+
+
+def test_merged_blob_given_to_neither_track():
+	tr = Tracker()
+	for i in range(5):
+		tr.update([blob(100 + 20 * i, 300), blob(300 - 20 * i, 300)], i * DT)
+	before = {t.id: len(t.samples) for t in tr.active}
+	tr.update([blob(200, 300)], 5 * DT)  # one blob where both are about to meet
+	assert {t.id: len(t.samples) for t in tr.active} == before
