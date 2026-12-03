@@ -14,8 +14,25 @@ from .pipeline import Pipeline
 from .runtime import Runtime
 from .stats import FrameStats
 
-JPEG_MAX_FPS = 15
 JPEG_QUALITY = 80
+
+
+class RateGate:
+	"""Says when the next live-view frame is due, at a rate set apart from the camera's."""
+
+	def __init__(self, fps: float):
+		self._next = float("-inf")
+		self.set_fps(fps)
+
+	def set_fps(self, fps: float) -> None:
+		self.interval = 1.0 / fps
+
+	def ready(self, now: float) -> bool:
+		if now + 1e-6 < self._next:
+			return False
+		nxt = self._next + self.interval
+		self._next = nxt if nxt > now else now + self.interval  # no catch-up burst after a stall
+		return True
 
 
 class _LiveEncoder(threading.Thread):
@@ -70,6 +87,7 @@ class _DetectionWriter(threading.Thread):
 		while (item := self._q.get()) is not None:
 			det, unit = item
 			self.rt.publish("detection", self.rt.store.add(det, unit))
+			self.rt.publish("summary", self.rt.store.summary())
 
 	def close(self) -> None:
 		self._q.put(None)
@@ -85,7 +103,7 @@ def run_capture(rt: Runtime, frames: Iterable, stop: threading.Event, clock=time
 	encoder, writer = _LiveEncoder(rt), _DetectionWriter(rt)
 	encoder.start()
 	writer.start()
-	next_jpeg = 0.0
+	gate = RateGate(cfg.settings.stream_fps)
 	reason = "ended"
 	try:
 		for main, lores, t_ns in frames:
@@ -99,15 +117,14 @@ def run_capture(rt: Runtime, frames: Iterable, stop: threading.Event, clock=time
 					break
 				cfg = new
 				pipeline.set_config(cfg)
+				gate.set_fps(cfg.settings.stream_fps)
 			stats.update(t_ns)
 			result = pipeline.process(main, lores, t_ns, datetime.now())
 			for det in result.detections:
 				writer.submit(det, cfg.settings.unit)
 			rt.status = {"fps": round(stats.fps, 1), "objects": len(result.objects), "dropped": stats.dropped}
-			now = clock()
-			if now >= next_jpeg:
+			if gate.ready(clock()):
 				encoder.submit(main, cfg, result.objects, stats.fps)
-				next_jpeg = now + 1 / JPEG_MAX_FPS
 	finally:
 		encoder.close()
 		writer.close()

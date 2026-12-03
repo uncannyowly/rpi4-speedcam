@@ -8,16 +8,25 @@ distance you measured once on site. Everything happens in a web page:
 
 The page shows the live camera view with moving objects boxed and their speed drawn on,
 your hot spots (amber), the calibration line (blue), and a list of recent detections
-with snapshots.
+with snapshots. Each pass shows its average speed plus its slowest and fastest half
+second ("min" and "peak"), in case it sped up or slowed down. The little speed limit
+sign at the top is the average of every logged pass since the last clear
+(low-confidence passes are left out).
 
 ## Start and stop
 
-On the Pi:
+It runs as a system service (`speedcam`) that starts when the Pi boots and restarts
+itself if it crashes. On the Pi:
 
-    ~/speedcam/run.sh            # Ctrl+C to stop
+    sudo systemctl status speedcam     # is it running?
+    sudo systemctl restart speedcam    # restart (for example after ./deploy.sh)
+    sudo systemctl stop speedcam       # stop until the next boot
+    journalctl -u speedcam -f          # follow its log
 
-It does not start at boot. Only one program can use the camera at a time; if something
-else has it, the speed camera says "Camera is in use by another program" and exits.
+The unit file is `deploy/speedcam.service`, installed to `/etc/systemd/system/`.
+`~/speedcam/run.sh` runs it by hand instead, but stop the service first: only one
+program can use the camera at a time, and a second copy says "Camera is in use by
+another program" and exits.
 
 ## Set it up
 
@@ -29,9 +38,13 @@ else has it, the speed camera says "Camera is in use by another program" and exi
    then **Close shape**. Draw as many as you like. Motion outside every hot spot is
    ignored (trees, flags, a sidewalk). With no hot spots, the whole image is watched.
    **Clear hot spots** removes them all.
-3. **Settings.** Speed unit (mph or km/h), frame rate, minimum object size (in pixels of
-   the 1280x960 image), sensitivity (higher catches fainter motion), and the slowest speed
-   worth logging.
+3. **Settings.** Speed unit (mph or km/h), camera frame rate (how often speed is
+   measured), live view rate (how often the page gets a new picture, 1 to 30 fps, never
+   above the camera rate; over the Pi's Wi-Fi the network may cap it lower), minimum
+   object size (in pixels of the 1280x960 image), sensitivity (higher catches fainter
+   motion), and the slowest speed worth logging.
+4. **Clearing detections.** **Clear all** next to "Recent detections" deletes the whole
+   log and every snapshot after you confirm. Every open page empties its list.
 
 ## How speed is measured
 
@@ -57,7 +70,7 @@ calibrated path, at about the same distance from the camera as the P1 to P2 line
   motion in view. With a proper supply (the Geekworm X825 board needs its own 5 V, ~4 A
   supply) and cooling, raise it to 60 in Settings for better accuracy on fast objects.
   Check with `vcgencmd get_throttled` (0x0 means no throttling has happened since boot).
-- The live view is limited to 15 frames per second and reaches about 14 on the Pi but
+- The live view defaults to 15 frames per second (Settings: live view rate) and reached about 14 on the Pi but
   about 8 over the Pi's Wi-Fi (each frame is ~170 KB). Detection is not affected.
 
 ## Files on the Pi
@@ -65,8 +78,9 @@ calibrated path, at about the same distance from the camera as the P1 to P2 line
     ~/speedcam/                  program (copied from the desktop with ./deploy.sh)
     ~/speedcam/config.json       hot spots, calibration, settings
     ~/speedcam/data/detections.csv
-                                 every logged pass: time, speed, unit, speed_mps,
-                                 direction, confidence, frames, snapshot
+                                 every logged pass: time, speed (average), unit,
+                                 speed_mps, direction, confidence, frames, snapshot,
+                                 speed_min, speed_max
     ~/speedcam/data/snaps/YYYY-MM-DD/
                                  snapshots; the newest 5,000 are kept
 

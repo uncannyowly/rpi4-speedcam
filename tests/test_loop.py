@@ -51,6 +51,7 @@ def test_capture_loop_logs_and_publishes(tmp_path):
 		except queue.Empty:
 			break
 	assert ("detection", rows[0]) in events
+	assert ("summary", rt.store.summary()) in events  # the page's average sign updates live
 	_, jpeg = rt.wait_jpeg(-1, 0)
 	assert jpeg[:2] == b"\xff\xd8"
 	assert rt.status["fps"] > 0
@@ -93,3 +94,25 @@ def test_other_config_change_applies_without_reopen(tmp_path):
 
 	assert run_capture(rt, frames(), threading.Event()) == "ended"
 	assert rt.store.recent() == []  # no calibration -> nothing logged
+
+
+def test_rate_gate_paces_the_live_view():
+	from speedcam.loop import RateGate
+	gate = RateGate(5)
+	ticks = sum(gate.ready(i / 60) for i in range(60))  # one second of 60 fps frames
+	assert ticks == 5
+	gate.set_fps(30)
+	ticks = sum(gate.ready(1 + i / 60) for i in range(60))
+	assert ticks == 30
+
+
+def test_stream_rate_change_does_not_reopen_camera(tmp_path):
+	rt = runtime(tmp_path)
+
+	def frames():
+		for i, f in enumerate(make_frames([], 60)):
+			if i == 5:
+				rt.update_config({"settings": {"stream_fps": 25}})
+			yield f
+
+	assert run_capture(rt, frames(), threading.Event()) == "ended"

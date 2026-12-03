@@ -86,3 +86,12 @@ def test_load_config_rejects_bad_file(tmp_path, text):
 	path.write_text(text)
 	with pytest.raises(ValueError):
 		load_config(path)
+
+
+def test_stream_fps_setting():
+	assert Settings().stream_fps == 15
+	cfg = apply_update(Config(), {"settings": {"stream_fps": 30}})
+	assert cfg.settings.stream_fps == 30
+	for bad in (0, 31):
+		with pytest.raises(ValueError):
+			apply_update(Config(), {"settings": {"stream_fps": bad}})

@@ -1,0 +1,20 @@
+[Unit]
+Description=Pi speed camera (web page on port 8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/speedcam
+ExecStart=/usr/bin/python3 -m speedcam --port 8080
+Environment=PYTHONUNBUFFERED=1
+# SIGINT takes the app's clean shutdown path (camera closed, web server stopped)
+KillSignal=SIGINT
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

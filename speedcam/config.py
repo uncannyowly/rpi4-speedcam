@@ -15,6 +15,7 @@ SETTING_LIMITS = {
 	"sensitivity": (int, 1, 100),
 	"min_log_speed_mps": (float, 0.0, 100.0),
 	"fps": (int, 5, 80),
+	"stream_fps": (int, 1, 30),
 }
 
 
@@ -25,6 +26,7 @@ class Settings:
 	sensitivity: int = 50
 	min_log_speed_mps: float = 0.5
 	fps: int = 30  # measured: 60 held only while the Pi was not throttling; raise it in Settings with good power
+	stream_fps: int = 15  # live view rate, separate from the camera rate (can't exceed it)
 
 	@property
 	def var_threshold(self) -> float:

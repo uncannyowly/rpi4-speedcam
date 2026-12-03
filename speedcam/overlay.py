@@ -43,7 +43,10 @@ def draw_live(frame: np.ndarray, cfg, objects, fps: float) -> None:
 	text(frame, f"{fps:.0f} fps", (20, 35))
 
 
-def draw_detection(frame: np.ndarray, bbox, s: str) -> None:
+def draw_detection(frame: np.ndarray, bbox, s: str, s2: str | None = None) -> None:
 	x, y, w, h = bbox
 	cv2.rectangle(frame, (x, y), (x + w, y + h), DET, 3)
-	text(frame, s, (x, max(y - 12, 28)), DET, 1.0)
+	top = max(y - 12, 62 if s2 else 28)
+	text(frame, s, (x, top - (30 if s2 else 0)), DET, 1.0)
+	if s2:
+		text(frame, s2, (x, top), DET, 0.7)

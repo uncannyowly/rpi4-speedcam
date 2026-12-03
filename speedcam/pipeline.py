@@ -82,11 +82,13 @@ class Pipeline:
 			best = self._best.pop(track.id, None)
 			if cal is None or best is None:
 				continue
-			r = fit_speed(track.samples, cal)
+			r = fit_speed(track.samples, cal, extremes=True)
 			if r is None or r.mps < self.cfg.settings.min_log_speed_mps:
 				continue
 			label = direction_label(r.direction, cal)
+			unit = self.cfg.settings.unit
 			snap = best[1].copy()
-			draw_detection(snap, best[2], f"{format_speed(r.mps, self.cfg.settings.unit)} {label}")
+			draw_detection(snap, best[2], f"{format_speed(r.mps, unit)} {label}",
+				f"min {format_speed(r.min_mps, unit)}  peak {format_speed(r.max_mps, unit)}")
 			detections.append(Detection(wall, track.id, r, label, snap))
 		return FrameResult(objects, detections)

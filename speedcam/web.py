@@ -68,6 +68,17 @@ def create_app(rt: Runtime) -> Flask:
 			n = 20
 		return jsonify(rt.store.recent(n))
 
+	@app.post("/api/detections/clear")
+	def clear_detections():
+		n = rt.store.clear()
+		rt.publish("cleared", {"cleared": n})  # every open page empties its list
+		rt.publish("summary", rt.store.summary())
+		return jsonify(cleared=n)
+
+	@app.get("/api/summary")
+	def summary():
+		return jsonify(rt.store.summary())
+
 	@app.get("/api/events")
 	def events():
 		q = rt.subscribe()

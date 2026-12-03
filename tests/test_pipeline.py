@@ -30,6 +30,8 @@ def test_end_to_end_speed():
 	assert dets[0].speed.mps == pytest.approx(5.0, rel=0.02)
 	assert dets[0].label == "L→R"
 	assert dets[0].snapshot.shape == (960, 1280, 3)
+	assert dets[0].speed.min_mps == pytest.approx(5.0, rel=0.05)  # steady pass: min and peak match
+	assert dets[0].speed.max_mps == pytest.approx(5.0, rel=0.05)
 
 
 def test_end_to_end_reverse():

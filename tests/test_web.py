@@ -94,3 +94,31 @@ def test_index_served(client):
 	assert r.status_code == 200
 	assert b"stream.mjpg" in r.data
 	assert "—".encode() not in r.data
+
+
+def test_clear_detections_endpoint(client, rt):
+	for s in range(2):
+		rt.store.add(det(second=s, track_id=s), "mph")
+	q = rt.subscribe()
+	r = client.post("/api/detections/clear")
+	assert r.status_code == 200
+	assert r.get_json() == {"cleared": 2}
+	assert client.get("/api/detections").get_json() == []
+	assert q.get_nowait() == ("cleared", {"cleared": 2})
+
+
+def test_page_has_clear_detections_button(client):
+	assert b'id="btn-clear-dets"' in client.get("/").data
+
+
+def test_summary_endpoint_and_clear_event(client, rt):
+	rt.store.add(det(second=0, track_id=0, mps=4.0), "mph")
+	assert client.get("/api/summary").get_json() == {"count": 1, "avg_mps": 4.0}
+	q = rt.subscribe()
+	client.post("/api/detections/clear")
+	events = [q.get_nowait(), q.get_nowait()]
+	assert ("summary", {"count": 0, "avg_mps": None}) in events
+
+
+def test_page_has_average_sign(client):
+	assert b'id="avg-sign"' in client.get("/").data

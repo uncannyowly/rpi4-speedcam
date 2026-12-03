@@ -115,6 +115,7 @@ function fillSettings() {
 	const s = cfg.settings;
 	$("set-unit").value = s.unit;
 	$("set-fps").value = s.fps;
+	$("set-stream").value = s.stream_fps;
 	$("set-min").value = s.min_object_px;
 	$("set-sens").value = s.sensitivity;
 	$("set-sens-val").textContent = s.sensitivity;
@@ -136,6 +137,7 @@ $("settings-form").onsubmit = async (e) => {
 	const settings = {
 		unit,
 		fps: Number($("set-fps").value),
+		stream_fps: Number($("set-stream").value),
 		min_object_px: Number($("set-min").value),
 		sensitivity: Number($("set-sens").value),
 		min_log_speed_mps: Number($("set-minspeed").value) / TO_UNIT[unit],
@@ -157,6 +159,7 @@ async function post(update, okText) {
 			return false;
 		}
 		cfg = data;
+		renderAverage(); // the unit may have changed
 		showMsg(okText);
 		return true;
 	} catch (err) {
@@ -169,6 +172,34 @@ function showMsg(text, isError = false) {
 	const m = $("msg");
 	m.textContent = text;
 	m.className = "msg " + (isError ? "error" : "ok");
+}
+
+// ---------- average speed sign ----------
+let summary = null;
+
+function renderAverage() {
+	const unit = cfg ? cfg.settings.unit : "mph";
+	const has = summary && summary.avg_mps != null;
+	const value = has ? summary.avg_mps * TO_UNIT[unit] : null;
+	$("avg-unit").textContent = unit.toUpperCase();
+	$("avg-num").textContent = has ? Math.round(value) : "--";
+	const label = has
+		? `Average speed ${value.toFixed(1)} ${unit} over ${summary.count} pass${summary.count === 1 ? "" : "es"} (low-confidence passes left out)`
+		: "Average speed: no passes logged yet";
+	$("avg-sign").setAttribute("aria-label", label);
+	$("avg-sign").title = label;
+}
+
+function setSummary(s, wobble) {
+	const before = $("avg-num").textContent;
+	summary = s;
+	renderAverage();
+	if (wobble && $("avg-num").textContent !== before) {
+		const face = $("avg-face");
+		face.classList.remove("wobble");
+		void face.offsetWidth; // restart the animation
+		face.classList.add("wobble");
+	}
 }
 
 // ---------- detections ----------
@@ -197,10 +228,18 @@ function detItem(row, isNew) {
 	const dir = document.createElement("span");
 	dir.className = "dir";
 	dir.textContent = row.direction;
+	info.append(sp, dir);
+	if (row.speed_min && row.speed_max) {
+		const range = document.createElement("div");
+		range.className = "range";
+		range.textContent = `min ${row.speed_min} · peak ${row.speed_max}`;
+		range.title = "Slowest and fastest half second of the pass; the big number is the average";
+		info.append(range);
+	}
 	const when = document.createElement("div");
 	when.className = "muted";
 	when.textContent = fmtTime(row.time);
-	info.append(sp, dir, when);
+	info.append(when);
 	if (row.confidence === "low") {
 		const tag = document.createElement("span");
 		tag.className = "tag";
@@ -216,7 +255,27 @@ function addDetection(row, isNew) {
 	list.prepend(detItem(row, isNew));
 	while (list.children.length > 50) list.lastChild.remove();
 	$("dets-empty").hidden = true;
+	$("btn-clear-dets").hidden = false;
 }
+
+function emptyList() {
+	$("dets").replaceChildren();
+	$("dets-empty").hidden = false;
+	$("btn-clear-dets").hidden = true;
+}
+
+$("btn-clear-dets").onclick = async () => {
+	if (!confirm("Delete every logged detection and its snapshot? This cannot be undone.")) return;
+	try {
+		const r = await fetch("/api/detections/clear", { method: "POST" });
+		if (!r.ok) throw new Error(r.status);
+		const { cleared } = await r.json();
+		emptyList();
+		showMsg(`Cleared ${cleared} detection${cleared === 1 ? "" : "s"}.`);
+	} catch (err) {
+		showMsg("Could not clear the detections. Check that the camera is running.", true);
+	}
+};
 
 // ---------- live connection ----------
 function connect() {
@@ -235,6 +294,8 @@ function connect() {
 		$("st-obj").textContent = `${s.objects} moving`;
 	});
 	es.addEventListener("detection", (e) => addDetection(JSON.parse(e.data), true));
+	es.addEventListener("cleared", emptyList); // cleared from this or another open page
+	es.addEventListener("summary", (e) => setSummary(JSON.parse(e.data), true));
 }
 
 img.addEventListener("error", () => setTimeout(() => (img.src = "/stream.mjpg?" + Date.now()), 2000));
@@ -246,6 +307,7 @@ new ResizeObserver(resizeCanvas).observe(canvas);
 		cfg = await (await fetch("/api/config")).json();
 		const rows = await (await fetch("/api/detections?n=50")).json();
 		rows.reverse().forEach((r) => addDetection(r, false));
+		setSummary(await (await fetch("/api/summary")).json(), false);
 	} catch (err) {
 		showMsg("Could not load the camera settings.", true);
 	}

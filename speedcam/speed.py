@@ -9,6 +9,8 @@ import numpy as np
 from .geometry import MPS_TO, Calibration, Point
 
 LOW_CONFIDENCE_R2 = 0.97
+PEAK_WINDOW_S = 0.5  # min/peak come from fits over this long a stretch; frame-to-frame is too noisy
+MIN_WINDOW_SAMPLES = 5
 
 
 @dataclass(frozen=True)
@@ -26,9 +28,31 @@ class SpeedResult:
 	travel_px: float
 	r2: float
 	low_confidence: bool
+	min_mps: float | None = None  # slowest and fastest stretch of the pass (only with extremes=True)
+	max_mps: float | None = None
 
 
-def fit_speed(samples: Sequence[Sample], cal: Calibration, min_frames: int = 6, min_travel_frac: float = 0.15) -> SpeedResult | None:
+def _window_slopes(t: np.ndarray, pos: np.ndarray, window_s: float) -> list[float]:
+	"""Least-squares slope over every run of samples spanning window_s, via running sums."""
+	n = len(t)
+	ct, cp = np.concatenate(([0.0], np.cumsum(t))), np.concatenate(([0.0], np.cumsum(pos)))
+	ctt, ctp = np.concatenate(([0.0], np.cumsum(t * t))), np.concatenate(([0.0], np.cumsum(t * pos)))
+	slopes, j = [], 0
+	for i in range(n):
+		while j < n and t[j] - t[i] <= window_s + 1e-9:
+			j += 1
+		k = j - i
+		if k >= MIN_WINDOW_SAMPLES and t[j - 1] - t[i] >= 0.8 * window_s:
+			st, sp = ct[j] - ct[i], cp[j] - cp[i]
+			den = (ctt[j] - ctt[i]) - st * st / k
+			if den > 0:
+				slopes.append(((ctp[j] - ctp[i]) - st * sp / k) / den)
+		if j == n:
+			break  # later windows would only be shorter
+	return slopes
+
+
+def fit_speed(samples: Sequence[Sample], cal: Calibration, min_frames: int = 6, min_travel_frac: float = 0.15, extremes: bool = False) -> SpeedResult | None:
 	usable = [s for s in samples if s.usable]
 	if len(usable) < min_frames:
 		return None
@@ -41,13 +65,21 @@ def fit_speed(samples: Sequence[Sample], cal: Calibration, min_frames: int = 6, 
 	resid = pos - (slope * (t - t[0]) + intercept)
 	ss_tot = float(((pos - pos.mean()) ** 2).sum())
 	r2 = 1.0 - float((resid ** 2).sum()) / ss_tot if ss_tot > 0 else 0.0
+	mps = abs(float(slope)) * cal.m_per_px
+	direction = 1 if slope >= 0 else -1
+	lo = hi = None
+	if extremes:
+		speeds = [max(0.0, w * direction) * cal.m_per_px for w in _window_slopes(t - t[0], pos, PEAK_WINDOW_S)]
+		lo, hi = (min(speeds), max(speeds)) if speeds else (mps, mps)
 	return SpeedResult(
-		mps=abs(float(slope)) * cal.m_per_px,
-		direction=1 if slope >= 0 else -1,
+		mps=mps,
+		direction=direction,
 		frames=len(usable),
 		travel_px=travel,
 		r2=r2,
 		low_confidence=r2 < LOW_CONFIDENCE_R2,
+		min_mps=lo,
+		max_mps=hi,
 	)
 
 

@@ -31,6 +31,8 @@ def test_add_writes_csv_and_snapshot(tmp_path):
 		"confidence": "ok",
 		"frames": "40",
 		"snapshot": "snaps/2026-12-03/120000_000000_1.jpg",
+		"speed_min": "11.2",
+		"speed_max": "11.2",
 	}
 	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
 		rows = list(csv.DictReader(f))
@@ -58,3 +60,50 @@ def test_retention_keeps_newest(tmp_path):
 	assert snaps == sorted(r["snapshot"] for r in rows[2:])
 	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
 		assert len(list(csv.DictReader(f))) == 5
+
+
+def test_clear_removes_log_and_snapshots(tmp_path):
+	store = DetectionStore(tmp_path)
+	for s in range(3):
+		store.add(det(second=s, track_id=s), "mph")
+	assert store.clear() == 3
+	assert store.recent() == []
+	assert not (tmp_path / "detections.csv").exists()
+	assert list((tmp_path / "snaps").rglob("*.jpg")) == []
+	assert DetectionStore(tmp_path).recent() == []
+	row = store.add(det(second=9, track_id=9), "mph")  # logging carries on afterwards
+	assert store.recent() == [row]
+	assert (tmp_path / "detections.csv").read_text(encoding="utf-8").startswith("time,speed,")
+
+
+def test_summary_averages_confident_passes(tmp_path):
+	store = DetectionStore(tmp_path)
+	assert store.summary() == {"count": 0, "avg_mps": None}
+	store.add(det(second=0, track_id=0, mps=5.0), "mph")
+	store.add(det(second=1, track_id=1, mps=7.0), "mph")
+	store.add(det(second=2, track_id=2, mps=20.0, low=True), "mph")  # wobbly reading, left out
+	assert store.summary() == {"count": 2, "avg_mps": 6.0}
+	assert DetectionStore(tmp_path).summary() == {"count": 2, "avg_mps": 6.0}  # survives restart
+	store.clear()
+	assert store.summary() == {"count": 0, "avg_mps": None}
+
+
+def test_row_has_min_and_peak(tmp_path):
+	d = det()
+	d = Detection(d.time, d.track_id, SpeedResult(5.0, 1, 40, 700.0, 0.99, False, min_mps=4.0, max_mps=6.0), d.label, d.snapshot)
+	row = DetectionStore(tmp_path).add(d, "mph")
+	assert (row["speed"], row["speed_min"], row["speed_max"]) == ("11.2", "8.9", "13.4")
+
+
+def test_old_csv_header_upgraded(tmp_path):
+	# logs written before min/peak existed gain the new columns instead of breaking
+	old = "time,speed,unit,speed_mps,direction,confidence,frames,snapshot\n2026-12-03T10:00:00,11.2,mph,5.000,L→R,ok,40,snaps/x.jpg\n"
+	(tmp_path / "detections.csv").write_text(old, encoding="utf-8")
+	store = DetectionStore(tmp_path)
+	store.add(det(second=5, track_id=5), "mph")
+	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
+		rows = list(csv.DictReader(f))
+	assert len(rows) == 2
+	assert rows[0]["speed"] == "11.2" and rows[0]["speed_min"] == ""
+	assert rows[1]["speed_max"] == "11.2"
+	assert store.summary()["count"] == 2
