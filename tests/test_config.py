@@ -1,0 +1,64 @@
+import copy
+
+import pytest
+
+from speedcam.config import Config, Settings, apply_update, load_config, save_config
+from speedcam.geometry import Calibration
+
+
+def _cfg():
+	return Config(
+		hotspots=[[(0.0, 0.0), (640.0, 0.0), (640.0, 480.0)]],
+		calibration=Calibration.from_input((100, 480), (1100, 480), 10, "m"),
+		settings=Settings(),
+	)
+
+
+def test_config_roundtrip(tmp_path):
+	path = tmp_path / "config.json"
+	cfg = _cfg()
+	save_config(cfg, path)
+	assert load_config(path) == cfg
+
+
+def test_missing_config_defaults(tmp_path):
+	cfg = load_config(tmp_path / "nope.json")
+	assert cfg.settings == Settings()
+	assert cfg.calibration is None
+	assert cfg.hotspots == []
+
+
+def test_apply_update_sets_calibration():
+	cfg = Config(hotspots=[], calibration=None, settings=Settings())
+	new = apply_update(cfg, {"calibration": {"p1": [100, 480], "p2": [1100, 480], "distance": 10, "unit": "m"}})
+	assert new.calibration.distance_m == pytest.approx(10.0)
+	assert cfg.calibration is None
+
+
+def test_apply_update_rejects_zero_distance():
+	cfg = _cfg()
+	before = copy.deepcopy(cfg)
+	with pytest.raises(ValueError):
+		apply_update(cfg, {"calibration": {"p1": [100, 480], "p2": [1100, 480], "distance": 0, "unit": "m"}})
+	assert cfg == before
+
+
+def test_apply_update_rejects_two_point_polygon():
+	cfg = _cfg()
+	before = copy.deepcopy(cfg)
+	with pytest.raises(ValueError):
+		apply_update(cfg, {"hotspots": [[[0, 0], [10, 10]]]})
+	assert cfg == before
+
+
+def test_apply_update_rejects_bad_unit():
+	cfg = _cfg()
+	before = copy.deepcopy(cfg)
+	with pytest.raises(ValueError):
+		apply_update(cfg, {"settings": {"unit": "knots"}})
+	assert cfg == before
+
+
+def test_var_threshold():
+	assert Settings(sensitivity=50).var_threshold == pytest.approx(28.0)
+	assert Settings(sensitivity=100).var_threshold == pytest.approx(8.0)
