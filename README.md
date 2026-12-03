@@ -13,7 +13,19 @@ second ("min" and "peak"), in case it sped up or slowed down. The little speed l
 signs at the top show the average of every logged pass since the last clear, with the
 slowest stretch (MIN SPEED, left) and the fastest (TOP SPEED, right) of any pass
 behind it; low-confidence passes are left out. The header also counts vehicles logged
-since the Pi booted (every pass, low-confidence ones included) and shows the boot time.
+since the Pi booted (every pass, low-confidence ones included), the average vehicles per
+hour since boot (shown after the first 6 minutes), and the boot time.
+
+## Pi panel
+
+The **Pi** button (or the "Pi OK" chip in the header, which turns amber or red when
+something is wrong) opens a panel with the Pi's health, refreshed every 5 seconds:
+power (the Pi 4 can't measure its input voltage; this is its under-voltage alarm, now
+and since boot), CPU temperature, CPU speed (it drops to 600 MHz when the Pi protects
+itself), core voltage, uptime, load, memory, disk, Wi-Fi signal and timezone. From
+there you can set the timezone (the camera restarts to use it), restart the camera
+service, or reboot the Pi; each asks first. These actions only accept requests from
+this page itself, so another website open in your browser can't trigger them.
 
 ## Start and stop
 

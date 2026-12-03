@@ -141,7 +141,7 @@ class DetectionStore:
 		self._min_mps = lo if self._min_mps is None else min(self._min_mps, lo)
 		self._max_mps = hi if self._max_mps is None else max(self._max_mps, hi)
 
-	def summary(self) -> dict:
+	def summary(self, now: datetime | None = None) -> dict:
 		"""Average, slowest and top speed (m/s) over every confident pass in the log, plus
 		how many vehicles were logged since the Pi booted."""
 		r = lambda v: None if v is None else round(v, 3)
@@ -152,8 +152,13 @@ class DetectionStore:
 				"min_mps": r(self._min_mps),
 				"max_mps": r(self._max_mps),
 				"since_boot": self._since_boot,
+				"per_hour": self._per_hour(now or datetime.now()),
 				"boot_time": self.boot_time.isoformat(timespec="seconds"),
 			}
+
+	def _per_hour(self, now: datetime) -> float | None:
+		hours = (now - self.boot_time).total_seconds() / 3600
+		return round(self._since_boot / hours, 1) if hours >= 0.1 else None  # too soon after boot to mean much
 
 	def recent(self, n: int = 20) -> list[dict]:
 		with self._lock:

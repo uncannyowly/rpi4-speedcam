@@ -141,3 +141,12 @@ def test_system_boot_time_reads_proc_stat(tmp_path):
 	stat = tmp_path / "stat"
 	stat.write_text("cpu  1 2 3\nbtime 1764800000\nprocesses 42\n")
 	assert system_boot_time(stat) == datetime.fromtimestamp(1764800000)
+
+
+def test_vehicles_per_hour_since_boot(tmp_path):
+	boot = datetime(2026, 12, 3, 12, 0, 0)
+	store = DetectionStore(tmp_path, boot_time=boot)
+	for s in range(6):
+		store.add(det(second=10 + s, track_id=s), "mph")
+	assert store.summary(now=datetime(2026, 12, 3, 14, 0, 0))["per_hour"] == 3.0  # 6 in 2 hours
+	assert store.summary(now=datetime(2026, 12, 3, 12, 5, 0))["per_hour"] is None  # too soon to say

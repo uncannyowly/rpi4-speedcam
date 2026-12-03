@@ -185,3 +185,19 @@ button.small { padding: 4px 10px; font-size: 0.85rem; }
 	main { grid-template-columns: 1fr; padding: 12px; }
 	aside { max-height: none; }
 }
+
+/* Pi panel */
+.chip-btn { cursor: pointer; font: inherit; font-size: 0.8rem; }
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.chip.warn { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); }
+.chip.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.panel-head .muted { font-size: 0.8rem; }
+.health { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 4px 0 0; }
+.health dt { color: var(--muted); }
+.health dd { margin: 0; font-variant-numeric: tabular-nums; }
+.health .good { color: var(--ok); }
+.health .warn { color: var(--amber); }
+.health .bad { color: var(--bad); }
+button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); }
+button.danger:hover { background: color-mix(in srgb, var(--bad) 15%, var(--panel)); }

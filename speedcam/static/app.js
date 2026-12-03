@@ -211,6 +211,7 @@ function renderSigns(wobble = false) {
 	}
 	if (s.since_boot != null) {
 		$("st-count").textContent = `${s.since_boot} vehicle${s.since_boot === 1 ? "" : "s"} since boot`;
+		$("st-rate").textContent = s.per_hour == null ? "-- per hour" : `${s.per_hour} per hour`;
 	}
 	if (s.boot_time) {
 		const b = new Date(s.boot_time);
@@ -289,7 +290,11 @@ function emptyList() {
 $("btn-clear-dets").onclick = async () => {
 	if (!confirm("Delete every logged detection and its snapshot? This cannot be undone.")) return;
 	try {
-		const r = await fetch("/api/detections/clear", { method: "POST" });
+		const r = await fetch("/api/detections/clear", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ confirm: true }),
+		});
 		if (!r.ok) throw new Error(r.status);
 		const { cleared } = await r.json();
 		emptyList();
@@ -298,6 +303,137 @@ $("btn-clear-dets").onclick = async () => {
 		showMsg("Could not clear the detections. Check that the camera is running.", true);
 	}
 };
+
+// ---------- Pi panel: health, timezone, restart, reboot ----------
+let piTimer = null;
+
+function fmtUptime(sec) {
+	if (sec == null) return "--";
+	const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+	return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+
+function healthRows(h) {
+	const tempCls = h.temp_c == null ? "" : h.temp_c >= 80 ? "bad" : h.temp_c >= 70 ? "warn" : "good";
+	const powerCls = h.power === "ok" ? "good" : h.power.endsWith("now") ? "bad" : "warn";
+	const thr = h.throttle || { now: [], since_boot: [] };
+	const wifi = h.wifi ? `${h.wifi.signal_dbm} dBm (quality ${h.wifi.quality}/70)` : "--";
+	return [
+		["Power", h.power === "ok" ? "OK" : h.power, powerCls],
+		["CPU temperature", h.temp_c == null ? "--" : `${h.temp_c.toFixed(1)} °C`, tempCls],
+		["CPU speed", h.arm_mhz ? `${h.arm_mhz} MHz${h.arm_mhz < 1500 ? " (slowed down)" : ""}` : "--", h.arm_mhz && h.arm_mhz < 1500 ? "warn" : ""],
+		["Core voltage", h.core_volts == null ? "--" : `${h.core_volts.toFixed(2)} V`, ""],
+		["Limits hit now", thr.now.length ? thr.now.join(", ") : "none", thr.now.length ? "bad" : "good"],
+		["Limits hit since boot", thr.since_boot.length ? thr.since_boot.join(", ") : "none", thr.since_boot.length ? "warn" : "good"],
+		["Up for", fmtUptime(h.uptime_s), ""],
+		["Load (1/5/15 min)", h.load ? h.load.join(" / ") : "--", ""],
+		["Memory free", h.mem_available_mb ? `${h.mem_available_mb} of ${h.mem_total_mb} MB` : "--", ""],
+		["Disk free", `${h.disk_free_gb} of ${h.disk_total_gb} GB`, ""],
+		["Wi-Fi signal", wifi, ""],
+		["Timezone", h.timezone || "--", ""],
+	];
+}
+
+function renderHealth(h) {
+	const dl = $("pi-health");
+	dl.replaceChildren();
+	for (const [k, v, cls] of healthRows(h)) {
+		const dt = document.createElement("dt");
+		dt.textContent = k;
+		const dd = document.createElement("dd");
+		dd.textContent = v;
+		if (cls) dd.className = cls;
+		dl.append(dt, dd);
+	}
+	$("pi-checked").textContent = "checked " + new Date(h.checked * 1000).toLocaleTimeString();
+	const chip = $("st-health");
+	if (h.status === "ok") {
+		chip.textContent = "Pi OK";
+	} else if (h.power === "under-voltage now") {
+		chip.textContent = "Pi: under-voltage";
+	} else if (h.temp_c != null && h.temp_c >= 80) {
+		chip.textContent = `Pi: hot ${Math.round(h.temp_c)} °C`;
+	} else if (h.status === "problem") {
+		chip.textContent = "Pi: slowed down";
+	} else {
+		chip.textContent = "Pi: check power";
+	}
+	chip.className = "chip chip-btn " + (h.status === "ok" ? "ok" : h.status === "warning" ? "warn" : "bad");
+	const sel = $("pi-tz");
+	if (h.timezone && sel.dataset.loaded && document.activeElement !== sel) sel.value = h.timezone;
+}
+
+async function fetchHealth() {
+	try {
+		const h = await (await fetch("/api/health")).json();
+		renderHealth(h);
+		return h;
+	} catch (err) {
+		$("st-health").textContent = "Pi: not reachable";
+		$("st-health").className = "chip chip-btn bad";
+		return null;
+	}
+}
+
+async function loadTimezones(current) {
+	const sel = $("pi-tz");
+	if (sel.dataset.loaded) return;
+	const zones = await (await fetch("/api/timezones")).json();
+	sel.replaceChildren(...zones.map((z) => new Option(z, z)));
+	sel.dataset.loaded = "1";
+	if (current) sel.value = current;
+}
+
+async function togglePi(show) {
+	const panel = $("pi-panel");
+	panel.hidden = show === undefined ? !panel.hidden : !show;
+	clearInterval(piTimer);
+	if (panel.hidden) return;
+	const h = await fetchHealth();
+	loadTimezones(h && h.timezone).catch(() => showMsg("Could not load the timezone list.", true));
+	piTimer = setInterval(fetchHealth, 5000);
+	panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+async function systemAction(path, body, okText) {
+	try {
+		const r = await fetch(path, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(body),
+		});
+		const data = await r.json();
+		if (!r.ok) return showMsg(data.error || "The Pi refused that.", true);
+		showMsg(okText);
+	} catch (err) {
+		showMsg("Could not reach the Pi.", true);
+	}
+}
+
+$("btn-pi").onclick = () => togglePi();
+$("st-health").onclick = () => togglePi(true);
+
+$("btn-tz").onclick = () => {
+	const tz = $("pi-tz").value;
+	if (!confirm(`Set the Pi's timezone to ${tz}? The camera restarts to use it.`)) return;
+	systemAction("/api/system/timezone", { timezone: tz }, `Timezone set to ${tz}. The camera is restarting; this page reconnects by itself.`);
+};
+
+$("btn-restart").onclick = () => {
+	if (!confirm("Restart the camera service? The live view drops for a few seconds.")) return;
+	systemAction("/api/system/restart", { confirm: true }, "Restarting the camera service. This page reconnects by itself.");
+};
+
+$("btn-reboot").onclick = () => {
+	if (!confirm("Reboot the Pi? The camera is offline for about a minute.")) return;
+	systemAction("/api/system/reboot", { confirm: true }, "Rebooting the Pi. This page reconnects when it's back, in about a minute.");
+};
+
+setInterval(() => { if ($("pi-panel").hidden) fetchHealth(); }, 15000);
+// the per-hour rate drifts as time passes even with no new vehicles
+setInterval(async () => {
+	try { setSummary(await (await fetch("/api/summary")).json(), false); } catch (err) { /* offline; SSE shows it */ }
+}, 60000);
 
 // ---------- live connection ----------
 function connect() {
@@ -335,4 +471,5 @@ new ResizeObserver(resizeCanvas).observe(canvas);
 	}
 	setMode("view");
 	connect();
+	fetchHealth();
 })();

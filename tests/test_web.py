@@ -100,7 +100,7 @@ def test_clear_detections_endpoint(client, rt):
 	for s in range(2):
 		rt.store.add(det(second=s, track_id=s), "mph")
 	q = rt.subscribe()
-	r = client.post("/api/detections/clear")
+	r = client.post("/api/detections/clear", json={"confirm": True})
 	assert r.status_code == 200
 	assert r.get_json() == {"cleared": 2}
 	assert client.get("/api/detections").get_json() == []
@@ -117,7 +117,7 @@ def test_summary_endpoint_and_clear_event(client, rt):
 	assert {k: got[k] for k in ("count", "avg_mps", "min_mps", "max_mps")} == {"count": 1, "avg_mps": 4.0, "min_mps": 4.0, "max_mps": 4.0}
 	assert "since_boot" in got and "boot_time" in got
 	q = rt.subscribe()
-	client.post("/api/detections/clear")
+	client.post("/api/detections/clear", json={"confirm": True})
 	events = dict([q.get_nowait(), q.get_nowait()])
 	assert events["summary"]["count"] == 0 and events["summary"]["since_boot"] == 0
 
@@ -129,4 +129,67 @@ def test_page_has_average_sign(client):
 def test_page_has_min_and_top_signs(client):
 	page = client.get("/").data
 	assert b'id="min-sign"' in page and b'id="top-sign"' in page
-	assert b'id="st-boot"' in page and b'id="st-count"' in page
+	assert b'id="st-boot"' in page and b'id="st-count"' in page and b'id="st-rate"' in page
+
+
+def test_clear_needs_json_confirm(client, rt):
+	# a plain form post (what another website could send) must not wipe the log
+	rt.store.add(det(), "mph")
+	assert client.post("/api/detections/clear").status_code == 400
+	assert client.post("/api/detections/clear", data="confirm=1", content_type="application/x-www-form-urlencoded").status_code == 400
+	assert len(rt.store.recent()) == 1
+
+
+def test_health_endpoint(rt):
+	from speedcam import system
+	app = create_app(rt, health=lambda: {"status": "ok", "temp_c": 50.0})
+	assert app.test_client().get("/api/health").get_json() == {"status": "ok", "temp_c": 50.0}
+
+
+@pytest.mark.parametrize("action,cmd", [
+	("restart", ["sudo", "-n", "systemctl", "restart", "--no-block", "speedcam"]),
+	("reboot", ["sudo", "-n", "systemctl", "reboot"]),
+])
+def test_system_actions_run_the_right_command(rt, action, cmd):
+	ran = []
+	c = create_app(rt, system_cmd=ran.append).test_client()
+	r = c.post(f"/api/system/{action}", json={"confirm": True})
+	assert r.status_code == 202
+	assert ran == [cmd]
+
+
+def test_system_actions_need_json_confirm(rt):
+	ran = []
+	c = create_app(rt, system_cmd=ran.append).test_client()
+	assert c.post("/api/system/reboot").status_code == 400
+	assert c.post("/api/system/reboot", json={"confirm": False}).status_code == 400
+	assert c.post("/api/system/shutdown", json={"confirm": True}).status_code == 404
+	assert ran == []
+
+
+def test_page_has_pi_panel(client):
+	page = client.get("/").data
+	assert b'id="pi-panel"' in page and b'id="btn-reboot"' in page and b'id="st-health"' in page
+
+
+def test_timezones_list(client):
+	zones = client.get("/api/timezones").get_json()
+	assert "America/Chicago" in zones and zones == sorted(zones)
+
+
+def test_set_timezone_then_restart(rt):
+	ran = []
+	c = create_app(rt, system_cmd=ran.append).test_client()
+	r = c.post("/api/system/timezone", json={"timezone": "America/Chicago"})
+	assert r.status_code == 202
+	# the app reads the zone at start, so it restarts to pick the new one up
+	assert ran == [["sudo", "-n", "timedatectl", "set-timezone", "America/Chicago"],
+		["sudo", "-n", "systemctl", "restart", "--no-block", "speedcam"]]
+
+
+@pytest.mark.parametrize("body", [{"timezone": "Mars/Base"}, {"timezone": "../../etc/passwd"}, {}])
+def test_set_timezone_rejects_unknown(rt, body):
+	ran = []
+	c = create_app(rt, system_cmd=ran.append).test_client()
+	assert c.post("/api/system/timezone", json=body).status_code == 400
+	assert ran == []

@@ -3,25 +3,64 @@ from __future__ import annotations
 
 import json
 import queue
+import subprocess
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from .config import config_to_json
 from .geometry import MAIN_SIZE
+from . import system
 from .runtime import Runtime
 
 STATIC = Path(__file__).parent / "static"
 IMAGE = {"width": MAIN_SIZE[0], "height": MAIN_SIZE[1]}
 
 
+RESTART = ["sudo", "-n", "systemctl", "restart", "--no-block", "speedcam"]
+REBOOT = ["sudo", "-n", "systemctl", "reboot"]
+
+_runner = ThreadPoolExecutor(max_workers=1)  # one at a time, in order (set timezone, then restart)
+
+
+def _run_soon(cmd: list[str]) -> None:
+	"""Run a system command shortly, after the HTTP reply has gone out."""
+	def go():
+		time.sleep(0.5)
+		subprocess.run(cmd, timeout=60)
+	_runner.submit(go)
+
+
+def _cached(fn, ttl: float):
+	lock, cache = threading.Lock(), {"t": 0.0, "v": None}
+
+	def get():
+		with lock:
+			if time.monotonic() - cache["t"] > ttl:
+				cache["v"], cache["t"] = fn(), time.monotonic()
+			return cache["v"]
+	return get
+
+
+def _confirmed() -> bool:
+	"""Destructive actions need a JSON body {"confirm": true}. A JSON request from another
+	website needs a CORS preflight this server never grants, so they can't trigger these."""
+	data = request.get_json(silent=True)
+	return isinstance(data, dict) and data.get("confirm") is True
+
+
 def _sse(kind: str, data) -> str:
 	return f"event: {kind}\ndata: {json.dumps(data)}\n\n"
 
 
-def create_app(rt: Runtime) -> Flask:
+def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 	app = Flask(__name__, static_folder=str(STATIC), static_url_path="/static")
+	health = health or _cached(system.health, 2.0)
+	zones = system.timezones()
+	zone_set = set(zones)
 
 	def config_json():
 		return {**config_to_json(rt.cfg), "image": IMAGE}
@@ -70,10 +109,44 @@ def create_app(rt: Runtime) -> Flask:
 
 	@app.post("/api/detections/clear")
 	def clear_detections():
+		if not _confirmed():
+			return jsonify(error="Send {\"confirm\": true} as JSON to clear the log."), 400
 		n = rt.store.clear()
 		rt.publish("cleared", {"cleared": n})  # every open page empties its list
 		rt.publish("summary", rt.store.summary())
 		return jsonify(cleared=n)
+
+	@app.get("/api/health")
+	def get_health():
+		return jsonify(health())
+
+	@app.get("/api/timezones")
+	def get_timezones():
+		return jsonify(zones)
+
+	@app.post("/api/system/restart")
+	def restart():
+		if not _confirmed():
+			return jsonify(error="Restart needs confirmation."), 400
+		system_cmd(RESTART)
+		return jsonify(ok=True, action="restart"), 202
+
+	@app.post("/api/system/reboot")
+	def reboot():
+		if not _confirmed():
+			return jsonify(error="Reboot needs confirmation."), 400
+		system_cmd(REBOOT)
+		return jsonify(ok=True, action="reboot"), 202
+
+	@app.post("/api/system/timezone")
+	def set_timezone():
+		data = request.get_json(silent=True)
+		tz = data.get("timezone") if isinstance(data, dict) else None
+		if tz not in zone_set:
+			return jsonify(error=f"Unknown timezone: {tz!r}"), 400
+		system_cmd(["sudo", "-n", "timedatectl", "set-timezone", tz])
+		system_cmd(RESTART)  # the app reads the zone at start
+		return jsonify(ok=True, action="timezone", timezone=tz), 202
 
 	@app.get("/api/summary")
 	def summary():

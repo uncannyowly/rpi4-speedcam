@@ -43,7 +43,9 @@
 		<span id="st-fps" class="chip">-- fps</span>
 		<span id="st-obj" class="chip">0 moving</span>
 		<span id="st-count" class="chip">0 vehicles since boot</span>
+		<span id="st-rate" class="chip" title="Vehicles since boot divided by hours since boot">-- per hour</span>
 		<span id="st-boot" class="chip">booted --</span>
+		<button type="button" id="st-health" class="chip chip-btn" title="Open the Pi panel">Pi --</button>
 	</div>
 </header>
 
@@ -61,6 +63,7 @@
 			<button type="button" id="btn-clear">Clear hot spots</button>
 			<button type="button" id="btn-cal">Calibrate</button>
 			<button type="button" id="btn-settings">Settings</button>
+			<button type="button" id="btn-pi">Pi</button>
 			<button type="button" id="btn-cancel" hidden>Cancel</button>
 		</div>
 
@@ -98,6 +101,23 @@
 				<button type="button" class="cancel">Cancel</button>
 			</div>
 		</form>
+
+		<section id="pi-panel" class="panel" hidden>
+			<div class="panel-head">
+				<h2>Pi</h2>
+				<span id="pi-checked" class="muted"></span>
+			</div>
+			<dl id="pi-health" class="health"></dl>
+			<p class="muted note">A Pi 4 can't measure its input voltage. "Power" is its under-voltage alarm: when it trips, the power supply can't keep up and the Pi slows itself down to protect itself.</p>
+			<div class="row">
+				<label>Timezone <select id="pi-tz"><option>loading...</option></select></label>
+				<button type="button" id="btn-tz">Set timezone</button>
+			</div>
+			<div class="row">
+				<button type="button" id="btn-restart">Restart camera service</button>
+				<button type="button" id="btn-reboot" class="danger">Reboot Pi</button>
+			</div>
+		</section>
 
 		<p id="msg" class="msg" role="status"></p>
 	</section>
