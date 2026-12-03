@@ -35,8 +35,14 @@ h2 { font-size: 1rem; margin: 0 0 10px; }
 
 .status { display: flex; gap: 6px; flex-wrap: wrap; }
 
-/* Average speed, dressed as a little speed limit sign */
-.sign-wrap { display: flex; flex-direction: column; align-items: center; margin: -4px 0 -8px; }
+/* Average speed, dressed as a little speed limit sign, with min and top speed standing behind it */
+.signs { display: flex; align-items: flex-end; margin: -4px 0 -8px; }
+.sign-wrap { display: flex; flex-direction: column; align-items: center; position: relative; }
+.sign-wrap.center { z-index: 2; }
+.sign-wrap.side { z-index: 1; filter: brightness(0.84); }
+/* smaller, a little higher and leaning outward: further back, tucked behind the middle sign */
+.sign-wrap.side.left { margin-right: -10px; transform-origin: 100% 100%; transform: translateY(-5px) scale(0.78) rotate(-7deg); }
+.sign-wrap.side.right { margin-left: -10px; transform-origin: 0% 100%; transform: translateY(-5px) scale(0.78) rotate(7deg); }
 .sign {
 	width: 60px;
 	padding: 7px 4px 6px;

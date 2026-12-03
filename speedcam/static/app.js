@@ -159,7 +159,7 @@ async function post(update, okText) {
 			return false;
 		}
 		cfg = data;
-		renderAverage(); // the unit may have changed
+		renderSigns(); // the unit may have changed
 		showMsg(okText);
 		return true;
 	} catch (err) {
@@ -174,32 +174,54 @@ function showMsg(text, isError = false) {
 	m.className = "msg " + (isError ? "error" : "ok");
 }
 
-// ---------- average speed sign ----------
+// ---------- speed signs and since-boot counter ----------
 let summary = null;
 
-function renderAverage() {
+const SIGNS = [
+	["avg", "avg_mps", "Average speed", "over"],
+	["min", "min_mps", "Slowest speed", "slowest half second of"],
+	["top", "max_mps", "Top speed", "fastest half second of"],
+];
+
+function bump(id) {
+	const face = $(id);
+	face.classList.remove("wobble");
+	void face.offsetWidth; // restart the animation
+	face.classList.add("wobble");
+}
+
+function renderSigns(wobble = false) {
 	const unit = cfg ? cfg.settings.unit : "mph";
-	const has = summary && summary.avg_mps != null;
-	const value = has ? summary.avg_mps * TO_UNIT[unit] : null;
-	$("avg-unit").textContent = unit.toUpperCase();
-	$("avg-num").textContent = has ? Math.round(value) : "--";
-	const label = has
-		? `Average speed ${value.toFixed(1)} ${unit} over ${summary.count} pass${summary.count === 1 ? "" : "es"} (low-confidence passes left out)`
-		: "Average speed: no passes logged yet";
-	$("avg-sign").setAttribute("aria-label", label);
-	$("avg-sign").title = label;
+	const s = summary || {};
+	document.querySelectorAll(".sign-unit-text").forEach((el) => (el.textContent = unit.toUpperCase()));
+	for (const [key, field, name, how] of SIGNS) {
+		const v = s[field] == null ? null : s[field] * TO_UNIT[unit];
+		const num = $(`${key}-num`);
+		const before = num.textContent;
+		num.textContent = v == null ? "--" : Math.round(v);
+		const passes = `${s.count} pass${s.count === 1 ? "" : "es"}`;
+		const label = v == null
+			? `${name}: no passes logged yet`
+			: key === "avg"
+				? `${name} ${v.toFixed(1)} ${unit} over ${passes} (low-confidence passes left out)`
+				: `${name} ${v.toFixed(1)} ${unit}: the ${how} any of ${passes}`;
+		$(`${key}-sign`).setAttribute("aria-label", label);
+		$(`${key}-sign`).title = label;
+		if (wobble && num.textContent !== before) bump(`${key}-face`);
+	}
+	if (s.since_boot != null) {
+		$("st-count").textContent = `${s.since_boot} vehicle${s.since_boot === 1 ? "" : "s"} since boot`;
+	}
+	if (s.boot_time) {
+		const b = new Date(s.boot_time);
+		$("st-boot").textContent = "booted " + fmtTime(s.boot_time);
+		$("st-boot").title = `The Pi booted ${b.toLocaleString()}`;
+	}
 }
 
 function setSummary(s, wobble) {
-	const before = $("avg-num").textContent;
 	summary = s;
-	renderAverage();
-	if (wobble && $("avg-num").textContent !== before) {
-		const face = $("avg-face");
-		face.classList.remove("wobble");
-		void face.offsetWidth; // restart the animation
-		face.classList.add("wobble");
-	}
+	renderSigns(wobble);
 }
 
 // ---------- detections ----------

@@ -9,19 +9,41 @@
 <body>
 <header>
 	<h1>Speed camera</h1>
-	<div class="sign-wrap" id="avg-sign" role="img" aria-label="Average speed: no passes logged yet">
-		<div class="sign" id="avg-face">
-			<span class="sign-word">AVERAGE</span>
-			<span class="sign-word">SPEED</span>
-			<span class="sign-num" id="avg-num">--</span>
-			<span class="sign-unit" id="avg-unit">MPH</span>
+	<div class="signs">
+		<div class="sign-wrap side left" id="min-sign" role="img" aria-label="Slowest speed: no passes logged yet">
+			<div class="sign" id="min-face">
+				<span class="sign-word">MIN</span>
+				<span class="sign-word">SPEED</span>
+				<span class="sign-num" id="min-num">--</span>
+				<span class="sign-unit sign-unit-text">MPH</span>
+			</div>
+			<div class="sign-post"></div>
 		</div>
-		<div class="sign-post"></div>
+		<div class="sign-wrap center" id="avg-sign" role="img" aria-label="Average speed: no passes logged yet">
+			<div class="sign" id="avg-face">
+				<span class="sign-word">AVERAGE</span>
+				<span class="sign-word">SPEED</span>
+				<span class="sign-num" id="avg-num">--</span>
+				<span class="sign-unit sign-unit-text" id="avg-unit">MPH</span>
+			</div>
+			<div class="sign-post"></div>
+		</div>
+		<div class="sign-wrap side right" id="top-sign" role="img" aria-label="Top speed: no passes logged yet">
+			<div class="sign" id="top-face">
+				<span class="sign-word">TOP</span>
+				<span class="sign-word">SPEED</span>
+				<span class="sign-num" id="top-num">--</span>
+				<span class="sign-unit sign-unit-text">MPH</span>
+			</div>
+			<div class="sign-post"></div>
+		</div>
 	</div>
 	<div class="status">
 		<span id="st-conn" class="chip">connecting</span>
 		<span id="st-fps" class="chip">-- fps</span>
 		<span id="st-obj" class="chip">0 moving</span>
+		<span id="st-count" class="chip">0 vehicles since boot</span>
+		<span id="st-boot" class="chip">booted --</span>
 	</div>
 </header>
 

@@ -6,25 +6,38 @@ import os
 import shutil
 import threading
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 
 import cv2
 
 from .geometry import MPS_TO
 
+def system_boot_time(stat_path="/proc/stat") -> datetime:
+	"""When the Pi booted (local time), from the kernel's btime; now if unreadable."""
+	try:
+		for line in Path(stat_path).read_text().splitlines():
+			if line.startswith("btime "):
+				return datetime.fromtimestamp(int(line.split()[1]))
+	except (OSError, ValueError):
+		pass
+	return datetime.now()
+
+
 COLUMNS = ["time", "speed", "unit", "speed_mps", "direction", "confidence", "frames", "snapshot", "speed_min", "speed_max"]
 RECENT_MAX = 200
 
 
 class DetectionStore:
-	def __init__(self, data_dir: Path, keep: int = 5000):
+	def __init__(self, data_dir: Path, keep: int = 5000, boot_time: datetime | None = None):
 		self.data_dir = Path(data_dir)
 		self.keep = keep
+		self.boot_time = boot_time or system_boot_time()
 		self.csv_path = self.data_dir / "detections.csv"
 		(self.data_dir / "snaps").mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
 		self._recent: deque[dict] = deque(maxlen=RECENT_MAX)
-		self._sum_mps, self._count = 0.0, 0  # confident passes only, for the average sign
+		self._reset_tallies()
 		if self.csv_path.exists():
 			with open(self.csv_path, newline="", encoding="utf-8") as f:
 				reader = csv.DictReader(f)
@@ -74,7 +87,7 @@ class DetectionStore:
 					w.writeheader()
 				w.writerow(row)
 			self._recent.append(row)
-			self._tally(row)
+			self._tally(row, lo, hi)
 			self._snaps.append(snap)
 			while len(self._snaps) > self.keep:
 				old = self.data_dir / self._snaps.pop(0)
@@ -96,22 +109,51 @@ class DetectionStore:
 			snaps.mkdir(parents=True, exist_ok=True)
 			self._recent.clear()
 			self._snaps.clear()
-			self._sum_mps, self._count = 0.0, 0
+			self._reset_tallies()
 			return count
 
-	def _tally(self, row: dict) -> None:
-		if row.get("confidence") == "ok":
-			try:
-				self._sum_mps += float(row["speed_mps"])
-				self._count += 1
-			except (KeyError, ValueError):
-				pass  # a damaged CSV line doesn't stop the camera
+	def _reset_tallies(self) -> None:
+		self._sum_mps, self._count = 0.0, 0  # confident passes only, for the signs
+		self._min_mps = self._max_mps = None
+		self._since_boot = 0  # every logged pass since the Pi booted
+
+	def _tally(self, row: dict, lo: float | None = None, hi: float | None = None) -> None:
+		"""lo/hi: exact per-pass min/peak in m/s when known; rows read back from the CSV
+		carry them in the display unit at 0.1 resolution."""
+		try:
+			if datetime.fromisoformat(row["time"]) >= self.boot_time:
+				self._since_boot += 1
+		except (KeyError, ValueError):
+			pass
+		if row.get("confidence") != "ok":
+			return
+		try:
+			mps = float(row["speed_mps"])
+		except (KeyError, ValueError):
+			return  # a damaged CSV line doesn't stop the camera
+		k = MPS_TO.get(row.get("unit"), 0)
+		if lo is None:
+			lo = float(row["speed_min"]) / k if row.get("speed_min") and k else mps
+		if hi is None:
+			hi = float(row["speed_max"]) / k if row.get("speed_max") and k else mps
+		self._sum_mps += mps
+		self._count += 1
+		self._min_mps = lo if self._min_mps is None else min(self._min_mps, lo)
+		self._max_mps = hi if self._max_mps is None else max(self._max_mps, hi)
 
 	def summary(self) -> dict:
-		"""Average speed (m/s) over every confident pass in the log."""
+		"""Average, slowest and top speed (m/s) over every confident pass in the log, plus
+		how many vehicles were logged since the Pi booted."""
+		r = lambda v: None if v is None else round(v, 3)
 		with self._lock:
-			avg = round(self._sum_mps / self._count, 3) if self._count else None
-			return {"count": self._count, "avg_mps": avg}
+			return {
+				"count": self._count,
+				"avg_mps": r(self._sum_mps / self._count) if self._count else None,
+				"min_mps": r(self._min_mps),
+				"max_mps": r(self._max_mps),
+				"since_boot": self._since_boot,
+				"boot_time": self.boot_time.isoformat(timespec="seconds"),
+			}
 
 	def recent(self, n: int = 20) -> list[dict]:
 		with self._lock:

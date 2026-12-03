@@ -113,12 +113,20 @@ def test_page_has_clear_detections_button(client):
 
 def test_summary_endpoint_and_clear_event(client, rt):
 	rt.store.add(det(second=0, track_id=0, mps=4.0), "mph")
-	assert client.get("/api/summary").get_json() == {"count": 1, "avg_mps": 4.0}
+	got = client.get("/api/summary").get_json()
+	assert {k: got[k] for k in ("count", "avg_mps", "min_mps", "max_mps")} == {"count": 1, "avg_mps": 4.0, "min_mps": 4.0, "max_mps": 4.0}
+	assert "since_boot" in got and "boot_time" in got
 	q = rt.subscribe()
 	client.post("/api/detections/clear")
-	events = [q.get_nowait(), q.get_nowait()]
-	assert ("summary", {"count": 0, "avg_mps": None}) in events
+	events = dict([q.get_nowait(), q.get_nowait()])
+	assert events["summary"]["count"] == 0 and events["summary"]["since_boot"] == 0
 
 
 def test_page_has_average_sign(client):
 	assert b'id="avg-sign"' in client.get("/").data
+
+
+def test_page_has_min_and_top_signs(client):
+	page = client.get("/").data
+	assert b'id="min-sign"' in page and b'id="top-sign"' in page
+	assert b'id="st-boot"' in page and b'id="st-count"' in page

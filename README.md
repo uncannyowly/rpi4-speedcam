@@ -10,8 +10,10 @@ The page shows the live camera view with moving objects boxed and their speed dr
 your hot spots (amber), the calibration line (blue), and a list of recent detections
 with snapshots. Each pass shows its average speed plus its slowest and fastest half
 second ("min" and "peak"), in case it sped up or slowed down. The little speed limit
-sign at the top is the average of every logged pass since the last clear
-(low-confidence passes are left out).
+signs at the top show the average of every logged pass since the last clear, with the
+slowest stretch (MIN SPEED, left) and the fastest (TOP SPEED, right) of any pass
+behind it; low-confidence passes are left out. The header also counts vehicles logged
+since the Pi booted (every pass, low-confidence ones included) and shows the boot time.
 
 ## Start and stop
 
