@@ -56,3 +56,10 @@ def test_touches_hotspot_border():
 	blobs = run(detector(LEFT_HALF), [(285, 200, 60, 30), (290, 200, 60, 30)])
 	assert len(blobs) == 1
 	assert blobs[0].touches_edge is True
+
+
+def test_no_phantom_blob_while_learning():
+	# a fresh background model sees everything as motion on its first frame
+	d = MotionDetector()
+	d.configure(LEFT_HALF, 28.0, 1500)
+	assert d.detect(frame()) == []

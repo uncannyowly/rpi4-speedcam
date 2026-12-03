@@ -10,6 +10,7 @@ from .geometry import LORES_SIZE, MAIN_SIZE, Point, edge_band, hotspot_mask
 
 _OPEN = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
 _CLOSE = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+WARMUP_FRAMES = 30  # a fresh background model calls everything motion; learn quietly first
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class MotionDetector:
 		self.sy = main_size[1] / lores_size[1]
 		self.main_size = main_size
 		self._bg = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=28, detectShadows=False)
+		self._frames = 0
 		self.configure([], 28.0, 1500)
 
 	def configure(self, hotspots, var_threshold: float, min_object_px: int) -> None:
@@ -41,6 +43,9 @@ class MotionDetector:
 
 	def detect(self, gray: np.ndarray) -> list[Blob]:
 		fg = self._bg.apply(gray)
+		self._frames += 1
+		if self._frames <= WARMUP_FRAMES:
+			return []
 		_, fg = cv2.threshold(fg, 127, 255, cv2.THRESH_BINARY)
 		fg = cv2.bitwise_and(fg, self._mask)
 		fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, _OPEN)

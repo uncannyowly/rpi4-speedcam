@@ -1,0 +1,82 @@
+from datetime import datetime, timedelta
+
+import numpy as np
+import pytest
+
+from speedcam.config import Config, Settings
+from speedcam.geometry import Calibration
+from speedcam.overlay import draw_live
+from speedcam.pipeline import LiveObject, Pipeline
+from tests.synth import Obj, make_frames
+
+CAL = Calibration.from_input((100, 480), (1100, 480), 10, "m")
+T0 = datetime(2026, 12, 3, 12, 0, 0)
+
+
+def run(objects, n_frames, cfg=None):
+	cfg = cfg or Config(hotspots=[], calibration=CAL, settings=Settings())
+	p = Pipeline(cfg)
+	detections, seen = [], []
+	for main, lores, t_ns in make_frames(objects, n_frames):
+		r = p.process(main, lores, t_ns, T0 + timedelta(microseconds=t_ns / 1000))
+		detections += r.detections
+		seen += r.objects
+	return detections, seen
+
+
+def test_end_to_end_speed():
+	dets, _ = run([Obj(-100, 450, 500)], 190)
+	assert len(dets) == 1
+	assert dets[0].speed.mps == pytest.approx(5.0, rel=0.02)
+	assert dets[0].label == "L→R"
+	assert dets[0].snapshot.shape == (960, 1280, 3)
+
+
+def test_end_to_end_reverse():
+	dets, _ = run([Obj(1380, 450, -500)], 190)
+	assert len(dets) == 1
+	assert dets[0].speed.mps == pytest.approx(5.0, rel=0.02)
+	assert dets[0].label == "R→L"
+
+
+def test_speed_unbiased_at_hotspot_border():
+	cfg = Config(hotspots=[[(0, 0), (800, 0), (800, 960), (0, 960)]], calibration=CAL, settings=Settings())
+	dets, _ = run([Obj(-100, 450, 500)], 190, cfg)
+	assert len(dets) == 1
+	assert dets[0].speed.mps == pytest.approx(5.0, rel=0.02)
+
+
+def test_two_objects_two_speeds():
+	dets, _ = run([Obj(-100, 300, 500), Obj(1380, 700, -300)], 310)
+	assert len(dets) == 2
+	speeds = sorted(d.speed.mps for d in dets)
+	assert speeds[0] == pytest.approx(3.0, rel=0.02)
+	assert speeds[1] == pytest.approx(5.0, rel=0.02)
+
+
+def test_short_travel_not_logged():
+	dets, seen = run([Obj(400, 450, 500, stop_px=100, hide_after_s=0.8)], 70)
+	assert seen  # it was tracked
+	assert dets == []
+
+
+def test_no_calibration_no_speed():
+	cfg = Config(hotspots=[], calibration=None, settings=Settings())
+	dets, seen = run([Obj(-100, 450, 500)], 190, cfg)
+	assert seen
+	assert all(o.mps is None for o in seen)
+	assert dets == []
+
+
+def test_outside_hotspot_ignored():
+	cfg = Config(hotspots=[[(0, 0), (1280, 0), (1280, 200), (0, 200)]], calibration=CAL, settings=Settings())
+	dets, seen = run([Obj(-100, 450, 500)], 190, cfg)
+	assert seen == []
+	assert dets == []
+
+
+def test_overlay_draws():
+	frame = np.zeros((960, 1280, 3), np.uint8)
+	cfg = Config(hotspots=[[(10, 10), (200, 10), (200, 200)]], calibration=CAL, settings=Settings())
+	draw_live(frame, cfg, [LiveObject(1, (500, 400, 80, 60), 5.0)], 59.8)
+	assert frame.any()
