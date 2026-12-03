@@ -1,0 +1,67 @@
+"""Moving-object detection (MOG2 background subtraction) limited to hot spots."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from .geometry import LORES_SIZE, MAIN_SIZE, Point, edge_band, hotspot_mask
+
+_OPEN = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+_CLOSE = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+
+
+@dataclass(frozen=True)
+class Blob:
+	bbox: tuple[int, int, int, int]  # x, y, w, h in main px
+	centroid: Point  # main px
+	area_px: float  # main px^2
+	touches_edge: bool
+
+
+class MotionDetector:
+	def __init__(self, lores_size=LORES_SIZE, main_size=MAIN_SIZE):
+		self.lores_size = lores_size
+		self.sx = main_size[0] / lores_size[0]
+		self.sy = main_size[1] / lores_size[1]
+		self.main_size = main_size
+		self._bg = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=28, detectShadows=False)
+		self.configure([], 28.0, 1500)
+
+	def configure(self, hotspots, var_threshold: float, min_object_px: int) -> None:
+		self._mask = hotspot_mask(hotspots, self.lores_size, self.main_size)
+		self._band = edge_band(self._mask)
+		self._bg.setVarThreshold(float(var_threshold))
+		self._min_area = min_object_px / (self.sx * self.sy)  # in lores px^2
+
+	def _to_main(self, x: float, y: float) -> Point:
+		# lores pixel centre -> main pixel centre
+		return ((x + 0.5) * self.sx - 0.5, (y + 0.5) * self.sy - 0.5)
+
+	def detect(self, gray: np.ndarray) -> list[Blob]:
+		fg = self._bg.apply(gray)
+		_, fg = cv2.threshold(fg, 127, 255, cv2.THRESH_BINARY)
+		fg = cv2.bitwise_and(fg, self._mask)
+		fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, _OPEN)
+		fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, _CLOSE)
+		fg = cv2.bitwise_and(fg, self._mask)  # closing can spill past a hot spot edge
+		contours, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+		blobs = []
+		for c in contours:
+			x, y, w, h = cv2.boundingRect(c)
+			filled = np.zeros((h, w), np.uint8)
+			cv2.drawContours(filled, [c], -1, 255, cv2.FILLED, offset=(-x, -y))
+			area = float(cv2.countNonZero(filled))
+			if area < self._min_area:
+				continue
+			m = cv2.moments(filled, binaryImage=True)
+			cx, cy = x + m["m10"] / m["m00"], y + m["m01"] / m["m00"]
+			touches = bool(cv2.countNonZero(cv2.bitwise_and(filled, self._band[y:y + h, x:x + w])))
+			blobs.append(Blob(
+				bbox=(round(x * self.sx), round(y * self.sy), round(w * self.sx), round(h * self.sy)),
+				centroid=self._to_main(cx, cy),
+				area_px=area * self.sx * self.sy,
+				touches_edge=touches,
+			))
+		return blobs
