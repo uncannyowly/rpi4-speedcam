@@ -193,3 +193,105 @@ def test_set_timezone_rejects_unknown(rt, body):
 	c = create_app(rt, system_cmd=ran.append).test_client()
 	assert c.post("/api/system/timezone", json=body).status_code == 400
 	assert ran == []
+
+
+# ---------- report, publishing and weather routes ----------
+from datetime import date, datetime, timedelta
+
+from speedcam.weather import HomeAssistant, WeatherPoller
+
+
+class FakeJobs:
+	def __init__(self, start_ok=True, html="<html>ok</html>", fail=None):
+		self.start_ok, self.html, self.fail = start_ok, html, fail
+		self.started, self.pages = [], []
+		self.running = False
+
+	def start(self, mode):
+		self.started.append(mode)
+		return self.start_ok
+
+	def page(self, start, end):
+		self.pages.append((start, end))
+		if self.fail:
+			raise RuntimeError(self.fail)
+		return self.html
+
+
+def test_report_page(client, rt):
+	rt.jobs = FakeJobs()
+	r = client.get("/report?range=7d")
+	assert r.status_code == 200 and r.mimetype == "text/html"
+	assert r.get_data(as_text=True) == "<html>ok</html>"
+	assert rt.jobs.pages == [(date.today() - timedelta(days=6), date.today())]
+
+
+def test_report_bad_range_400(client, rt):
+	rt.jobs = FakeJobs()
+	r = client.get("/report?range=week")
+	assert r.status_code == 400 and "Unknown range" in r.get_data(as_text=True)
+
+
+def test_report_build_failure_500(client, rt):
+	rt.jobs = FakeJobs(fail="ValueError: boom")
+	r = client.get("/report")
+	assert r.status_code == 500 and "The report could not be built: ValueError: boom" in r.get_data(as_text=True)
+
+
+def test_site_path_traversal_404(client, rt):
+	site = rt.store.data_dir / "site"
+	site.mkdir(parents=True)
+	(site / "index.html").write_text("hi")
+	rt.config_path.write_text("{}")
+	assert client.get("/site/index.html").status_code == 200
+	assert client.get("/site/../config.json").status_code == 404
+	assert client.get("/site/..%2f..%2fconfig.json").status_code == 404
+
+
+def test_publish_needs_confirm_and_target(client, rt):
+	rt.jobs = FakeJobs()
+	assert client.post("/api/report/publish").status_code == 400
+	r = client.post("/api/report/publish", json={"confirm": True})
+	assert r.status_code == 400 and r.get_json()["error"] == "Set a publish target in Settings first."
+	rt.update_config({"settings": {"publish_target": "speedcam-pub@192.168.1.101:"}})
+	rt.jobs = FakeJobs(start_ok=False)
+	r = client.post("/api/report/publish", json={"confirm": True})
+	assert r.status_code == 409 and r.get_json()["error"] == "A publish is already running."
+	rt.jobs = FakeJobs()
+	assert client.post("/api/report/publish", json={"confirm": True}).status_code == 202
+	assert rt.jobs.started == ["now"]
+
+
+def test_report_status(client, rt):
+	rt.jobs = FakeJobs()
+	assert client.get("/api/report/status").get_json() == {"running": False, "last": None, "nightly": False, "target": ""}
+	(rt.store.data_dir / "publish_status.json").write_text(json.dumps({"ok": True, "detail": "Published", "at": "2026-12-04T00:15:30", "mode": "nightly"}))
+	assert client.get("/api/report/status").get_json()["last"]["detail"] == "Published"
+
+
+STATE = {"state": "clear-night", "attributes": {"temperature": 58, "temperature_unit": "°F"}, "last_updated": "2026-12-04T01:05:35+00:00"}
+
+
+def test_weather_endpoint_never_leaks_token(client, rt):
+	assert client.get("/api/weather").get_json()["state"] == "not set up"
+	rt.weather = WeatherPoller(HomeAssistant("http://ha:8123", "SECRET", get=lambda path: STATE), lambda: "weather.home")
+	rt.weather.poll_once()
+	body = client.get("/api/weather").get_data(as_text=True)
+	assert "SECRET" not in body and "SECRET" not in client.get("/api/config").get_data(as_text=True)
+	data = json.loads(body)
+	assert data["state"] == "connected" and data["reading"]["label"] == "clear" and data["location_set"] is False
+
+
+def test_config_has_limit_floor_and_labels(client):
+	data = client.get("/api/config").get_json()
+	assert data["limit"] == 25 and data["floor"] == 5
+	assert data["weather_labels"]["clear-night"] == "clear"
+
+
+def test_sse_status_has_time(client):
+	r = client.get("/api/events", buffered=False)
+	first = next(iter(r.response)).decode()
+	r.close()
+	assert first.startswith("event: status")
+	status = json.loads(first.split("data: ", 1)[1])
+	assert "time" in status and "weather" in status

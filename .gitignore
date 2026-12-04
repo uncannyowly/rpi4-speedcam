@@ -3,3 +3,4 @@ data/
 config.json
 .superpowers/
 .pytest_cache/
+secrets.json

@@ -12,9 +12,11 @@ from werkzeug.serving import make_server
 
 from .camera import Camera, CameraBusyError
 from .config import load_config
+from .jobs import Jobs, Nightly, locate_until_found
 from .loop import run_capture
 from .runtime import Runtime
 from .store import DetectionStore
+from .weather import HomeAssistant, WeatherPoller, load_secrets
 from .web import create_app
 
 BUSY = "Camera is in use by another program. Stop it and try again."
@@ -35,6 +37,7 @@ def main(argv=None) -> int:
 	ap.add_argument("--port", type=int, default=8080)
 	ap.add_argument("--config", type=Path, default=home / "config.json")
 	ap.add_argument("--data", type=Path, default=home / "data")
+	ap.add_argument("--secrets", type=Path, default=home / "secrets.json", help="Home Assistant url and token")
 	args = ap.parse_args(argv)
 
 	try:
@@ -43,6 +46,15 @@ def main(argv=None) -> int:
 		print(e, file=sys.stderr)
 		return 1
 	rt = Runtime(cfg, args.config, DetectionStore(args.data))
+	stop = threading.Event()
+	secrets = load_secrets(args.secrets)
+	ha = HomeAssistant(secrets["ha_url"], secrets["ha_token"]) if secrets.get("ha_url") and secrets.get("ha_token") else None
+	rt.weather = WeatherPoller(ha, lambda: rt.cfg.settings.weather_entity)
+	rt.weather.start()
+	if ha is not None and (rt.cfg.settings.lat is None or rt.cfg.settings.lon is None):
+		threading.Thread(target=locate_until_found, args=(rt, ha, stop), daemon=True, name="locate").start()
+	rt.jobs = Jobs(args.data, args.config)
+	Nightly(rt.jobs).start()
 	try:
 		cam = Camera(rt.cfg.settings.fps)
 	except CameraBusyError:
@@ -57,7 +69,6 @@ def main(argv=None) -> int:
 	threading.Thread(target=server.serve_forever, daemon=True, name="web").start()
 	print(f"Speed camera running: http://{_lan_ip()}:{args.port}/", flush=True)
 
-	stop = threading.Event()
 	for sig in (signal.SIGINT, signal.SIGTERM):
 		signal.signal(sig, lambda *_: stop.set())
 

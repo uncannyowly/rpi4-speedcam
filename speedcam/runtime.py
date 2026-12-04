@@ -9,6 +9,7 @@ from pathlib import Path
 from .config import Config, apply_update, save_config
 from .store import DetectionStore
 from .sun import daypart
+from .weather import WEATHER_LABELS
 
 
 class Runtime:
@@ -17,6 +18,7 @@ class Runtime:
 		self.config_path = Path(config_path)
 		self.store = store
 		self.weather = weather  # WeatherPoller, or None when Home Assistant isn't set up
+		self.jobs = None  # Jobs (the report's publish process), set by __main__
 		self.store.set_rules(cfg.settings)
 		self.status = {"fps": 0.0, "objects": 0, "dropped": 0}
 		self._lock = threading.Lock()
@@ -51,6 +53,14 @@ class Runtime:
 		if s.lat is not None and s.lon is not None:
 			ctx["daypart"] = daypart(when, s.lat, s.lon)
 		return ctx
+
+	def weather_summary(self, now: datetime | None = None) -> dict | None:
+		"""Current weather for the page's camera overlay, or None."""
+		reading = self.weather.latest(now or datetime.now()) if self.weather is not None else None
+		if reading is None or not reading.condition:
+			return None
+		return {"condition": reading.condition, "label": WEATHER_LABELS.get(reading.condition, reading.condition),
+			"temp": reading.temp, "temp_unit": reading.temp_unit}
 
 	def set_jpeg(self, data: bytes) -> None:
 		with self._frame:

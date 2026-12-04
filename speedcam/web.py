@@ -7,6 +7,7 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
 from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_from_directory
@@ -14,7 +15,10 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 from .config import config_to_json
 from .geometry import MAIN_SIZE
 from . import system
+from .report import resolve_range
+from .rules import display_speed, limit
 from .runtime import Runtime
+from .weather import WEATHER_LABELS
 
 STATIC = Path(__file__).parent / "static"
 IMAGE = {"width": MAIN_SIZE[0], "height": MAIN_SIZE[1]}
@@ -63,7 +67,12 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 	zone_set = set(zones)
 
 	def config_json():
-		return {**config_to_json(rt.cfg), "image": IMAGE}
+		s = rt.cfg.settings
+		return {**config_to_json(rt.cfg), "image": IMAGE, "limit": limit(s),
+			"floor": display_speed(s.report_floor_mps, s.unit), "weather_labels": WEATHER_LABELS}
+
+	def status_json():
+		return {**rt.status, "time": datetime.now().isoformat(timespec="seconds"), "weather": rt.weather_summary()}
 
 	@app.get("/")
 	def index():
@@ -158,7 +167,7 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 
 		def gen():
 			try:
-				yield _sse("status", rt.status)
+				yield _sse("status", status_json())
 				next_status = time.monotonic() + 1.0
 				while True:
 					try:
@@ -167,7 +176,7 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 					except queue.Empty:
 						pass
 					if time.monotonic() >= next_status:
-						yield _sse("status", rt.status)
+						yield _sse("status", status_json())
 						next_status = time.monotonic() + 1.0
 			finally:
 				rt.unsubscribe(q)
@@ -177,5 +186,48 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 	@app.get("/snaps/<path:p>")
 	def snaps(p):
 		return send_from_directory(rt.store.data_dir / "snaps", p)
+
+	@app.get("/site/<path:p>")
+	def site(p):
+		return send_from_directory(rt.store.data_dir / "site", p)
+
+	@app.get("/report")
+	def report_page():
+		try:
+			start, end = resolve_range(request.args.get("range"), request.args.get("start"), request.args.get("end"), date.today())
+		except ValueError as e:
+			return Response(str(e), status=400, mimetype="text/plain")
+		if rt.jobs is None:
+			return Response("The report isn't available right now.", status=503, mimetype="text/plain")
+		try:
+			html = rt.jobs.page(start, end)
+		except RuntimeError as e:
+			return Response(f"The report could not be built: {e}", status=500, mimetype="text/plain")
+		return Response(html, mimetype="text/html")
+
+	@app.post("/api/report/publish")
+	def report_publish():
+		if not _confirmed():
+			return jsonify(error="Publishing needs confirmation."), 400
+		if not rt.cfg.settings.publish_target:
+			return jsonify(error="Set a publish target in Settings first."), 400
+		if rt.jobs is None or not rt.jobs.start("now"):
+			return jsonify(error="A publish is already running."), 409
+		return jsonify(ok=True), 202
+
+	@app.get("/api/report/status")
+	def report_status():
+		try:
+			last = json.loads((rt.store.data_dir / "publish_status.json").read_text())
+		except (OSError, ValueError):
+			last = None
+		s = rt.cfg.settings
+		return jsonify(running=bool(rt.jobs and rt.jobs.running), last=last, nightly=s.publish_nightly, target=s.publish_target)
+
+	@app.get("/api/weather")
+	def weather():
+		s = rt.cfg.settings
+		status = rt.weather.status if rt.weather is not None else {"state": "not set up", "detail": "", "checked": None}
+		return jsonify(**status, reading=rt.weather_summary(), location_set=s.lat is not None and s.lon is not None)
 
 	return app
