@@ -28,8 +28,11 @@ class Obj:
 		return self.x0 + dx
 
 
-def make_frames(objects, n_frames: int, fps: int = 60, bg_frames: int = 40, lores=LORES) -> Iterator[tuple[np.ndarray, np.ndarray, int]]:
-	"""Yield (main_bgr, lores_gray, t_ns): bg_frames empty frames, then n_frames with the objects moving."""
+def make_frames(objects, n_frames: int, fps: int = 60, bg_frames: int = 40, lores=LORES,
+		occluders=()) -> Iterator[tuple[np.ndarray, np.ndarray, int]]:
+	"""Yield (main_bgr, lores_gray, t_ns): bg_frames empty frames, then n_frames with the objects moving.
+	occluders: (x, width) columns standing in front of the road (a tree trunk, a post), drawn over
+	everything in every frame, so a passing object is split in two while behind one."""
 	dt = 1e9 / fps
 	for i in range(bg_frames + n_frames):
 		main = np.full((MAIN[1], MAIN[0], 3), 100, np.uint8)
@@ -42,5 +45,7 @@ def make_frames(objects, n_frames: int, fps: int = 60, bg_frames: int = 40, lore
 				x1, x2 = max(x, 0), min(x + o.w, MAIN[0])
 				if x2 > x1:
 					main[int(o.y):int(o.y) + o.h, x1:x2] = 255
+		for ox, ow in occluders:
+			main[:, ox:ox + ow] = 40
 		small = cv2.resize(cv2.cvtColor(main, cv2.COLOR_BGR2GRAY), lores, interpolation=cv2.INTER_AREA)
 		yield main, small, int(i * dt)

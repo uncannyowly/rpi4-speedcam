@@ -10,6 +10,29 @@ from .motion import Blob
 from .speed import Sample
 
 VELOCITY_SAMPLES = 5  # recent samples used to estimate an object's velocity
+PIECE_GAP_MAIN = 64  # main px: an unclaimed piece of motion this close beside a followed vehicle is part of it
+PIECE_OVERLAP = 0.5  # ...when they overlap vertically by at least this share of the shorter one
+
+
+def _beside(a: Blob, b: Blob) -> float | None:
+	"""Horizontal gap between two blobs side by side on the road (overlapping vertically), else None."""
+	xa, ya, wa, ha = a.bbox
+	xb, yb, wb, hb = b.bbox
+	if min(ya + ha, yb + hb) - max(ya, yb) < PIECE_OVERLAP * min(ha, hb):
+		return None
+	return max(0, max(xa, xb) - min(xa + wa, xb + wb))
+
+
+def _combine(blobs: list[Blob]) -> Blob:
+	"""One vehicle seen as several pieces (a trunk or post hides its middle)."""
+	x0 = min(b.bbox[0] for b in blobs)
+	y0 = min(b.bbox[1] for b in blobs)
+	x1 = max(b.bbox[0] + b.bbox[2] for b in blobs)
+	y1 = max(b.bbox[1] + b.bbox[3] for b in blobs)
+	area = sum(b.area_px for b in blobs)
+	cx = sum(b.centroid[0] * b.area_px for b in blobs) / area
+	cy = sum(b.centroid[1] * b.area_px for b in blobs) / area
+	return Blob((x0, y0, x1 - x0, y1 - y0), (cx, cy), area, any(b.touches_edge for b in blobs))
 
 
 @dataclass
@@ -36,8 +59,9 @@ def predict(track: Track, t_ns: int) -> Point:
 
 
 class Tracker:
-	def __init__(self, gate_px: float = 150.0, max_missed: int = 15, max_samples: int = 1800):
+	def __init__(self, gate_px: float = 150.0, max_missed: int = 15, max_samples: int = 1800, piece_gap_px: float = PIECE_GAP_MAIN):
 		self.gate_px = gate_px
+		self.piece_gap_px = piece_gap_px
 		self.max_missed = max_missed  # frames a track may go unseen (objects hiding each other) before it ends
 		self.max_samples = max_samples  # bounds memory and the final fit for endless motion
 		self._tracks: list[Track] = []
@@ -68,12 +92,28 @@ class Tracker:
 
 		pairs.sort()
 		used_t, used_b = set(coasting), set(merged)
+		claimed: dict[int, list[int]] = {}  # track index -> blobs that make up its vehicle this frame
 		for _, ti, bi in pairs:
 			if ti in used_t or bi in used_b:
 				continue
 			used_t.add(ti)
 			used_b.add(bi)
-			self._extend(self._tracks[ti], blobs[bi], t_ns)
+			claimed[ti] = [bi]
+
+		# A trunk, post or trash can in front of the road splits one vehicle into pieces. A piece no
+		# track claimed, right beside a piece a track did claim, is the rest of that vehicle: it
+		# joins it instead of starting a second (duplicate) track. Crossing cars each keep their own
+		# track, so they are never joined.
+		for bi, b in enumerate(blobs):
+			if bi in used_b:
+				continue
+			near = [(gap, ti) for ti, mine in claimed.items() for mi in mine
+				if (gap := _beside(blobs[mi], b)) is not None and gap <= self.piece_gap_px]
+			if near:
+				claimed[min(near)[1]].append(bi)
+				used_b.add(bi)
+		for ti, mine in claimed.items():
+			self._extend(self._tracks[ti], _combine([blobs[i] for i in mine]) if len(mine) > 1 else blobs[mine[0]], t_ns)
 
 		ended, kept = [], []
 		for ti, track in enumerate(self._tracks):

@@ -133,3 +133,30 @@ def test_crossing_objects_two_speeds():
 	by_label = {d.label: d.speed.mps for d in dets}
 	assert by_label["L→R"] == pytest.approx(5.0, rel=0.02)
 	assert by_label["R→L"] == pytest.approx(3.0, rel=0.02)
+
+
+def passes(vx, occluders=()):
+	p = Pipeline(Config(hotspots=[], calibration=CAL, settings=Settings()))
+	dets = []
+	for main, small, t_ns in make_frames([Obj(-100 if vx > 0 else 1380, 450, vx, w=200, h=60)], 240, lores=(320, 240), occluders=occluders):
+		dets += p.process(main, small, t_ns, T0 + timedelta(microseconds=t_ns / 1000)).detections
+	return dets
+
+
+@pytest.mark.parametrize("vx", [500, -500])
+def test_car_behind_a_tree_trunk_is_one_pass(vx):
+	# a trunk or post in front of the road splits a passing car in two; it is still one vehicle,
+	# measured the same as when nothing is in the way
+	dets = passes(vx, occluders=[(620, 50)])
+	assert len(dets) == 1, [round(d.speed.mps, 2) for d in dets]
+	clear = passes(vx)
+	assert dets[0].speed.mps == pytest.approx(clear[0].speed.mps, rel=0.01)
+
+
+def test_car_first_seen_already_split_is_one_pass():
+	# the first frame a car shows up in, it is already in two pieces either side of the trunk
+	p = Pipeline(Config(hotspots=[], calibration=CAL, settings=Settings()))
+	dets = []
+	for main, small, t_ns in make_frames([Obj(540, 450, 500, w=200, h=60)], 200, lores=(320, 240), occluders=[(620, 50)]):
+		dets += p.process(main, small, t_ns, T0 + timedelta(microseconds=t_ns / 1000)).detections
+	assert len(dets) == 1, [round(d.speed.mps, 2) for d in dets]
