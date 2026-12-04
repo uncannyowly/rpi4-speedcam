@@ -322,3 +322,7 @@ Seth's answer: **Claude sets up mrbubbles.** Order:
   date and time bottom left, weather bottom right, in the live overlay's white-on-black
   lettering (`speedcam/stamp.py`). Drawn on copies only; saved snapshots stay clean. Crop
   names carry the stamp version and unit so a change redraws them. Thumbnails stay plain.
+- **MIN and TOP are whole cars (2026-12-04):** the MIN and TOP signs show the slowest and
+  fastest pass averages today, not the slowest and fastest half second. Two cars briefly
+  tracked as one gave half-second readings of 0 mph (MIN) and 53 mph (TOP); Seth asked for
+  both signs to drop those glitches. Each pass still carries its half-second min and peak.

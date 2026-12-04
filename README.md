@@ -21,7 +21,7 @@ The header's LED readout shows today's average speed. When a car passes it shows
 car's speed for 3 seconds ("YOUR SPEED"), red with a flashing SLOW DOWN if it was over
 the limit, like a radar sign. Behind it, MIN SPEED (left) is today's slowest car (its
 average over the pass, so a momentary glitch can't show a parked car) and TOP SPEED
-(right) is the fastest half second of any pass today. The tabs count vehicles since the
+(right) is today's fastest car, the same way. The tabs count vehicles since the
 Pi booted, today's share over the limit, vehicles per hour since boot, and the boot
 time. Passes slower than 5 mph (people walking, cars parking) count for nothing, and
 low-confidence passes are left out of every speed.

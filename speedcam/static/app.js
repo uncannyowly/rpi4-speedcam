@@ -260,7 +260,7 @@ let ledTimer = null;
 
 const SIDE_SIGNS = [
 	["min", "min_mps", "Slowest car today", "the slowest average speed of"],
-	["top", "max_mps", "Top speed today", "the fastest half second of any of"],
+	["top", "max_mps", "Top speed today", "the fastest average speed of"],
 ];
 
 function bump(id) {

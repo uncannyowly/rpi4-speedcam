@@ -211,8 +211,8 @@ class DetectionStore:
 			return {
 				"count": len(confident),
 				"avg_mps": r(sum(p.mps for p in confident) / len(confident)) if confident else None,
-				"min_mps": r(min((p.mps for p in confident), default=None)),  # the slowest car, not a glitchy half second
-				"max_mps": r(max((p.hi for p in confident), default=None)),
+				"min_mps": r(min((p.mps for p in confident), default=None)),  # the slowest and fastest cars, not a glitchy half second
+				"max_mps": r(max((p.mps for p in confident), default=None)),
 				"today_vehicles": len(vehicles),
 				"today_speeders": speeders,
 				"today_over_pct": 100 * speeders / len(confident) if confident else None,  # unrounded: the page rounds once
