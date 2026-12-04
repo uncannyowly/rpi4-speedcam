@@ -24,7 +24,14 @@ speed limit is 25 mph in residential neighborhoods." with "Your estimated speed 
 (the pass's average, as in the picture's corner) under it, then, after a blank line, "There
 are children with special needs in this area." and "Please do the right thing. Thanks!" on
 the next line. The file is made when you click and isn't saved on the Pi; edit it
-in Word before printing if you like. Only passes still in the recent list have the link.
+in Word before printing if you like.
+
+Recent passes holds the last 25. Every pass that still has its picture is in the **Gallery**
+below: pick a day, a time window (from and to the hour), a speed (all, over the limit, or 30
+and up) and a direction; 25 cards a page (or 50 or 100), newest first, with Previous and Next.
+Each card is the same as in Recent passes, Print reminder included, with a small preview of the
+picture (click it for the full picture with its numbers). The gallery reads the log and the
+pictures only; pictures leave it when the nightly cleanup removes them.
 
 The header's LED readout shows today's average speed. When a car passes it shows that
 car's speed for 3 seconds ("YOUR SPEED"), red with a flashing SLOW DOWN if it was over

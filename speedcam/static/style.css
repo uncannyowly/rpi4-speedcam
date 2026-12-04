@@ -283,6 +283,18 @@ aside { min-width: 0; }
 .remind { display: block; width: fit-content; margin-top: 5px; font-size: 12px; font-weight: 700; color: var(--yellow); border: 1px solid currentColor; border-radius: 4px; padding: 1px 7px; text-decoration: none; }
 .remind:hover { background: var(--yellow); color: #111; }
 .dets li.new { animation: flash 1.2s ease-out; }
+
+/* ---------- gallery ---------- */
+.gallery { grid-column: 1 / -1; min-width: 0; }
+.gal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+.gal-head .sign-h { margin: 0; }
+.gal-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.gal-filters label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.dets.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 14px; }
+.gallery-grid li { grid-template-columns: 150px 1fr; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: rgba(255, 255, 255, .03); }
+.gallery-grid .thumb { width: 150px; }
+.gal-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
+.gal-pager button:disabled { opacity: .4; cursor: default; }
 @keyframes flash { from { background: rgba(242, 194, 0, .22); } to { background: transparent; } }
 
 @media (prefers-reduced-motion: reduce) {

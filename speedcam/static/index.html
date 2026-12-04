@@ -188,6 +188,27 @@
 		<p id="dets-empty" class="muted">Nothing yet.</p>
 		<ol id="dets" class="dets"></ol>
 	</aside>
+
+	<section id="gallery" class="gallery" aria-labelledby="gal-h">
+		<div class="gal-head">
+			<h2 id="gal-h" class="sign-h">Gallery</h2>
+			<div class="gal-filters">
+				<label>Day <select id="gal-day"></select></label>
+				<label>From <select id="gal-from"></select></label>
+				<label>To <select id="gal-to"></select></label>
+				<label>Speed <select id="gal-speed"><option value="0">All speeds</option></select></label>
+				<label>Way <select id="gal-dir"><option value="">Both ways</option><option value="L→R">→ Left to right</option><option value="R→L">← Right to left</option></select></label>
+				<label>Per page <select id="gal-per"><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
+			</div>
+		</div>
+		<p id="gal-empty" class="muted" hidden>No pictures match.</p>
+		<ol id="gal-list" class="dets gallery-grid"></ol>
+		<div class="gal-pager">
+			<button type="button" id="gal-prev" class="small" disabled>Previous</button>
+			<span id="gal-count" class="muted"></span>
+			<button type="button" id="gal-next" class="small" disabled>Next</button>
+		</div>
+	</section>
 </main>
 
 <script src="/static/app.js"></script>

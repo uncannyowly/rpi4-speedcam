@@ -7,6 +7,7 @@ NEW_IDS = {
 	"st-over", "avg-label", "avg-sub", "osd-rec", "osd-time", "osd-fps", "osd-weather", "btn-report",
 	"set-limit", "set-buffer", "set-creep", "set-floor", "set-title", "set-entity", "set-lat", "set-lon", "set-keep", "set-keep-speeders",
 	"set-target", "set-nightly", "ha-status", "cc-form", "cc-date", "cc-driven", "cc-measured", "cc-current", "cc-direction", "cc-list",
+	"gallery", "gal-day", "gal-from", "gal-to", "gal-speed", "gal-dir", "gal-per", "gal-list", "gal-empty", "gal-prev", "gal-next", "gal-count",
 }
 
 
@@ -39,3 +40,19 @@ def test_report_led_numbers_are_legible():
 	"""Doto's percent sign reads as an X: the report's LED tiles use Overpass Mono."""
 	rule = next(l for l in (STATIC / "report.css").read_text().splitlines() if l.startswith(".tile.led .num"))
 	assert "Doto" not in rule and '"Overpass Mono"' in rule
+
+
+def test_recent_list_holds_25():
+	js = (STATIC / "app.js").read_text()
+	assert "const RECENT_N = 25;" in js and "n=50" not in js and "50)" not in js
+
+
+def test_gallery_cards_are_the_recent_cards():
+	assert 'detItem(row, false, "/thumb/" + row.snapshot)' in (STATIC / "app.js").read_text()
+
+
+def test_gallery_per_page_choices():
+	page = (STATIC / "index.html").read_text()
+	sel = re.search(r'<select id="gal-per"[^>]*>(.*?)</select>', page, re.S).group(1)
+	assert re.findall(r'<option value="(\d+)"', sel) == ["25", "50", "100"]
+	assert re.search(r'<option value="25" selected>', sel)

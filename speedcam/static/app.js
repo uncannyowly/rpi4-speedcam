@@ -1,6 +1,7 @@
 "use strict";
 
 const W = 1280, H = 960;
+const RECENT_N = 25; // passes in the Recent list; older ones are in the gallery
 const TO_UNIT = { "mph": 2.2369363, "km/h": 3.6 };
 const $ = (id) => document.getElementById(id);
 
@@ -258,7 +259,7 @@ function checkItem(c, i) {
 async function checksChanged() {
 	fillCalCheck();
 	try { // the recent passes are shown with the new correction
-		const rows = await (await fetch("/api/detections?n=50")).json();
+		const rows = await (await fetch(`/api/detections?n=${RECENT_N}`)).json();
 		emptyList();
 		rows.reverse().forEach((r) => addDetection(r, false));
 	} catch (err) { /* the list catches up with the next pass */ }
@@ -423,7 +424,7 @@ function conditions(row) {
 	return parts.join(", ");
 }
 
-function detItem(row, isNew) {
+function detItem(row, isNew, src) { // src: a smaller picture (the gallery's previews)
 	const li = el("li", isNew ? "new" : "");
 	const a = el("a", "thumb");
 	a.href = "/view/" + row.snapshot; // the picture with its speeds, time and weather in the corners
@@ -431,7 +432,7 @@ function detItem(row, isNew) {
 	const im = el("img");
 	im.loading = "lazy";
 	im.alt = `Snapshot at ${row.speed} ${row.unit}`;
-	im.src = "/" + row.snapshot;
+	im.src = src || "/" + row.snapshot;
 	a.append(im);
 	const box = (row.bbox || "").split(" ").map(Number);
 	if (box.length === 4 && box.every((n) => Number.isFinite(n)) && box[2] > 0) {
@@ -475,12 +476,84 @@ function detItem(row, isNew) {
 
 let rowsShown = [];
 
+// ---------- gallery: every pass that still has its picture ----------
+const gal = { page: 1 };
+
+function hourName(h) {
+	if (h === 0 || h === 24) return "12 AM";
+	return h === 12 ? "12 PM" : h < 12 ? `${h} AM` : `${h - 12} PM`;
+}
+
+function fillGalleryFilters() {
+	for (let h = 0; h < 24; h++) $("gal-from").append(new Option(hourName(h), h));
+	for (let h = 1; h <= 24; h++) $("gal-to").append(new Option(h === 24 ? "End of day" : hourName(h), h));
+	$("gal-to").value = "24";
+	const u = unitNow();
+	$("gal-speed").append(new Option(`Over ${cfg.limit} ${u}`, cfg.limit + 1), new Option(`${cfg.remind_at} ${u} and up`, cfg.remind_at));
+}
+
+async function loadGalleryDays() {
+	const days = await (await fetch("/api/gallery/days")).json();
+	const sel = $("gal-day"), keep = sel.value;
+	const name = (d) => new Date(d + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+	sel.replaceChildren(...days.map((d) => new Option(name(d), d)));
+	if (days.includes(keep)) sel.value = keep;
+}
+
+async function loadGallery() {
+	const day = $("gal-day").value;
+	if (!day) {
+		$("gal-list").replaceChildren();
+		$("gal-empty").hidden = false;
+		$("gal-count").textContent = "";
+		return;
+	}
+	const q = new URLSearchParams({ day, from: $("gal-from").value, to: $("gal-to").value, min: $("gal-speed").value,
+		dir: $("gal-dir").value, page: gal.page, per: $("gal-per").value });
+	try {
+		const r = await fetch("/api/gallery?" + q);
+		if (!r.ok) throw new Error(r.status);
+		const data = await r.json();
+		gal.page = data.page;
+		$("gal-list").replaceChildren(...data.rows.map((row) => detItem(row, false, "/thumb/" + row.snapshot)));
+		$("gal-empty").hidden = data.total > 0;
+		$("gal-count").textContent = `Page ${data.page} of ${data.pages}, ${data.total} ${data.total === 1 ? "picture" : "pictures"}`;
+		$("gal-prev").disabled = data.page <= 1;
+		$("gal-next").disabled = data.page >= data.pages;
+	} catch (err) {
+		$("gal-count").textContent = "Could not load the gallery.";
+	}
+}
+
+function galleryFrom1() {
+	gal.page = 1;
+	loadGallery();
+}
+
+for (const id of ["gal-day", "gal-speed", "gal-dir", "gal-per"]) $(id).addEventListener("change", galleryFrom1);
+$("gal-from").addEventListener("change", () => { // keep From before To
+	if (Number($("gal-to").value) <= Number($("gal-from").value)) $("gal-to").value = String(Number($("gal-from").value) + 1);
+	galleryFrom1();
+});
+$("gal-to").addEventListener("change", () => {
+	if (Number($("gal-from").value) >= Number($("gal-to").value)) $("gal-from").value = String(Number($("gal-to").value) - 1);
+	galleryFrom1();
+});
+$("gal-day").addEventListener("focus", () => loadGalleryDays().catch(() => {})); // a new day appears after midnight
+function galleryPage(step) {
+	gal.page += step;
+	loadGallery();
+	$("gallery").scrollIntoView({ block: "start" });
+}
+$("gal-prev").onclick = () => galleryPage(-1);
+$("gal-next").onclick = () => galleryPage(1);
+
 function addDetection(row, isNew) {
 	rowsShown.unshift(row);
-	rowsShown = rowsShown.slice(0, 50);
+	rowsShown = rowsShown.slice(0, RECENT_N);
 	const list = $("dets");
 	list.prepend(detItem(row, isNew));
-	while (list.children.length > 50) list.lastChild.remove();
+	while (list.children.length > RECENT_N) list.lastChild.remove();
 	$("dets-empty").hidden = true;
 	$("btn-clear-dets").hidden = false;
 }
@@ -678,9 +751,12 @@ new ResizeObserver(resizeCanvas).observe(canvas);
 (async function init() {
 	try {
 		cfg = await (await fetch("/api/config")).json();
-		const rows = await (await fetch("/api/detections?n=50")).json();
+		const rows = await (await fetch(`/api/detections?n=${RECENT_N}`)).json();
 		rows.reverse().forEach((r) => addDetection(r, false));
 		setSummary(await (await fetch("/api/summary")).json(), false);
+		fillGalleryFilters();
+		await loadGalleryDays();
+		loadGallery();
 	} catch (err) {
 		showMsg("Could not load the camera settings.", true);
 	}
