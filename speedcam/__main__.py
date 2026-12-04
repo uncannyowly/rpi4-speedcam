@@ -45,7 +45,12 @@ def main(argv=None) -> int:
 	except ValueError as e:
 		print(e, file=sys.stderr)
 		return 1
-	rt = Runtime(cfg, args.config, DetectionStore(args.data))
+	try:
+		store = DetectionStore(args.data)
+	except ValueError as e:  # a detection log it won't rewrite; never risk the data
+		print(e, file=sys.stderr)
+		return 1
+	rt = Runtime(cfg, args.config, store)
 	stop = threading.Event()
 	secrets = load_secrets(args.secrets)
 	ha = HomeAssistant(secrets["ha_url"], secrets["ha_token"]) if secrets.get("ha_url") and secrets.get("ha_token") else None

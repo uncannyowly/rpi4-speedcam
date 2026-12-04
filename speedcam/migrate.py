@@ -114,7 +114,7 @@ def migrate(data_dir: Path, cfg: Config, ha: HomeAssistant | None) -> dict:
 		"location": None, "weather_error": None}
 	if not csv_path.exists():
 		return result
-	with open(csv_path, newline="", encoding="utf-8") as f:
+	with open(csv_path, newline="", encoding="utf-8-sig") as f:
 		reader = csv.DictReader(f)
 		rows = [{c: row.get(c) or "" for c in COLUMNS} for row in reader]
 		header = reader.fieldnames

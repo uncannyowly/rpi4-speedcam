@@ -63,7 +63,7 @@ def read_passes(csv_path: Path, start: datetime, end: datetime) -> list[Pass]:
 	if not csv_path.exists():
 		return []
 	out = []
-	with open(csv_path, newline="", encoding="utf-8", errors="replace") as f:
+	with open(csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:
 		try:
 			for row in csv.DictReader(f):
 				p = _parse(row)

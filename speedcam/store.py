@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import os
+import shutil
 import threading
 from array import array
 from collections import deque
@@ -75,12 +76,12 @@ class DetectionStore:
 		self._rules = Settings()
 		self._reset_tallies()
 		if self.csv_path.exists():
-			with open(self.csv_path, newline="", encoding="utf-8") as f:
+			with open(self.csv_path, newline="", encoding="utf-8-sig") as f:  # -sig: a spreadsheet save adds a BOM
 				reader = csv.DictReader(f)
 				rows = [{c: row.get(c) or "" for c in COLUMNS} for row in reader]
-				header = reader.fieldnames
+				header = reader.fieldnames or []
 			if header != COLUMNS:
-				self._rewrite(rows)  # older log: add the new columns so appended rows line up
+				self._upgrade(header, rows)
 			passes = [p for p in map(_parse, rows) if p is not None]
 			last_day = max((p.time.date() for p in passes), default=None)
 			for row in rows:
@@ -89,6 +90,17 @@ class DetectionStore:
 				if last_day is not None and (last_day - p.time.date()).days <= 1:
 					self._days.setdefault(p.time.date(), []).append(p)  # the signs only need today
 				self._count_since_boot(p)
+
+	def _upgrade(self, header: list[str], rows: list[dict]) -> None:
+		"""An older log of ours (its columns are the start of COLUMNS) gains the new columns, after
+		a backup. Anything else is refused untouched: rewriting it would blank its columns."""
+		if header and header != COLUMNS[:len(header)]:
+			unknown = [c for c in header if c not in COLUMNS] or ["the same columns in a different order"]
+			raise ValueError(f"{self.csv_path} has columns this version doesn't know ({', '.join(unknown)}). "
+				"Nothing was changed; fix its first line or move it aside.")
+		if rows:
+			shutil.copy2(self.csv_path, self.csv_path.with_name(f"detections.csv.bak-{datetime.now():%Y%m%d-%H%M%S}"))
+		self._rewrite(rows)
 
 	def _rewrite(self, rows: list[dict]) -> None:
 		tmp = self.csv_path.with_name(self.csv_path.name + ".tmp")

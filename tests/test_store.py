@@ -243,3 +243,31 @@ def test_today_over_pct_is_not_pre_rounded(tmp_path):
 	for i in range(11):
 		store.add(det(second=i, track_id=i, mps=12.0 if i < 5 else 5.0), "mph")  # 5 of 11 over 25 mph
 	assert math.floor(store.summary(now=NOW)["today_over_pct"] + 0.5) == 45
+
+
+def test_bom_header_is_read_not_rewritten(tmp_path):
+	# a spreadsheet "save" adds a byte-order mark; that must not blank every timestamp
+	DetectionStore(tmp_path).add(det(), "mph")
+	path = tmp_path / "detections.csv"
+	path.write_text("﻿" + path.read_text(encoding="utf-8"), encoding="utf-8")
+	again = DetectionStore(tmp_path)
+	assert again.recent()[0]["time"] == "2026-12-03T12:00:00"
+	assert "2026-12-03T12:00:00" in path.read_text(encoding="utf-8-sig")
+
+
+def test_unknown_header_refuses_and_keeps_the_file(tmp_path):
+	from speedcam.store import COLUMNS
+	path = tmp_path / "detections.csv"
+	content = ",".join(COLUMNS + ["note"]) + "\n2026-12-03T12:00:00,11.2,mph,5.000,L→R,ok,40,snaps/x.jpg,,,,,,,,hello\n"
+	path.write_text(content, encoding="utf-8")
+	with pytest.raises(ValueError, match="columns this version doesn't know"):
+		DetectionStore(tmp_path)
+	assert path.read_text(encoding="utf-8") == content
+
+
+def test_older_header_upgrade_keeps_a_backup(tmp_path):
+	old = "time,speed,unit,speed_mps,direction,confidence,frames,snapshot,speed_min,speed_max\n2026-12-03T10:00:00,11.2,mph,5.000,L→R,ok,40,snaps/x.jpg,10.9,11.6\n"
+	(tmp_path / "detections.csv").write_text(old, encoding="utf-8")
+	DetectionStore(tmp_path)
+	backups = list(tmp_path.glob("detections.csv.bak-*"))
+	assert len(backups) == 1 and backups[0].read_text(encoding="utf-8") == old
