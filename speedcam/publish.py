@@ -195,7 +195,7 @@ def run_job(data_dir: Path, config_path: Path, mode: str, today: date | None = N
 		return result
 
 
-def _toolbar(start: date, end: date) -> str:
+def _toolbar(start: date, end: date, has_weekly: bool) -> str:
 	presets = [("Last 7 days", "7d"), ("Last 30 days", "30d"), ("This month", "this-month"), ("Last month", "last-month")]
 	links = "".join(f'<a class="tb-btn" href="/report?range={key}">{label}</a>' for label, key in presets)
 	return ('<div class="toolbar">'
@@ -205,8 +205,9 @@ def _toolbar(start: date, end: date) -> str:
 		f'<label>To <input type="date" name="end" value="{end.isoformat()}"></label>'
 		'<button type="submit" class="tb-btn">Show</button></form>'
 		'<button type="button" class="tb-btn" id="btn-print">Print / Save as PDF</button>'
-		'<a class="tb-btn" href="/site/week/latest.png" download>Download weekly image</a>'
-		'<button type="button" class="tb-btn go" id="btn-publish">Publish now</button>'
+		+ ('<a class="tb-btn" href="/site/week/latest.png" download>Download weekly image</a>' if has_weekly else
+			'<span class="muted">The first weekly image is made after the first full week (Monday, 12:15 AM).</span>')
+		+ '<button type="button" class="tb-btn go" id="btn-publish">Publish now</button>'
 		'<span id="publish-status" class="muted"></span>'
 		'<a class="tb-btn" href="/">Back to the camera</a>'
 		'</div><script src="/static/report-page.js"></script>')
@@ -222,7 +223,8 @@ def render_page(data_dir: Path, config_path: Path, start: date, end: date) -> st
 	rep = build_report(passes, cfg.settings, start, end)
 	crops = _Crops(data_dir, site)
 	return render_report(rep, title=cfg.settings.site_title, calibration=cfg.calibration, cal_check=cfg.cal_check,
-		image_for=crops.url("/site/"), generated=datetime.now(), assets="/site/", public=False, toolbar_html=_toolbar(start, end))
+		image_for=crops.url("/site/"), generated=datetime.now(), assets="/site/", public=False,
+		toolbar_html=_toolbar(start, end, (site / "week" / "latest.png").exists()))
 
 
 def main(argv=None) -> int:

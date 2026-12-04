@@ -172,3 +172,12 @@ def test_publish_process_does_not_load_opencv():
 	code = "import sys, speedcam.publish, speedcam.jobs; print('cv2' in sys.modules)"
 	r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).parent.parent)
 	assert r.stdout.strip() == "False", r.stderr
+
+
+def test_weekly_link_only_when_an_image_exists(data, tmp_path):
+	cfg_path = config_file(tmp_path)
+	text = render_page(data, cfg_path, date(2026, 12, 3), TODAY)
+	assert "/site/week/latest.png" not in text
+	assert "The first weekly image is made after the first full week" in text
+	build_site(data, cfg(), TODAY)  # makes week/2026-W49.png and latest.png
+	assert "/site/week/latest.png" in render_page(data, cfg_path, date(2026, 12, 3), TODAY)
