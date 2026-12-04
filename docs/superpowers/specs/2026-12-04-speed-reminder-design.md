@@ -65,3 +65,6 @@ look (follow the existing row style; no em dashes).
   the report's "under 30" share) get Print reminder; the +N diamond still marks anything over 25.
 - **Closing line:** "Thanks!" became "Please do the right thing. Thanks!" (Seth).
 - **Page border:** a solid black 3 pt line around the page, 1/3 in in from the paper's edge (Seth).
+- **Estimated speed:** "Your estimated speed was: {speed} {unit}" on the line under the speed limit
+  sentence; the speed is the pass's corrected average, the same number as the picture's AVG corner
+  (Seth).

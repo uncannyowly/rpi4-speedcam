@@ -21,7 +21,8 @@ A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 PKG = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 CT = "{http://schemas.openxmlformats.org/package/2006/content-types}"
 
-MESSAGE = ("Friendly reminder: the speed limit is 25 mph in residential neighborhoods.\n\n"
+MESSAGE = ("Friendly reminder: the speed limit is 25 mph in residential neighborhoods.\n"
+	"Your estimated speed was: 34 mph\n\n"
 	"There are children with special needs in this area.\nPlease do the right thing. Thanks!")
 
 
@@ -38,8 +39,9 @@ def snap(tmp_path):
 
 
 def test_message_uses_the_limit():
-	assert message(25, "mph") == MESSAGE
-	assert "40 km/h in residential" in message(40, "km/h")
+	assert message(25, "mph", 34) == MESSAGE
+	km = message(40, "km/h", 54)
+	assert "40 km/h in residential" in km and "Your estimated speed was: 54 km/h\n" in km
 
 
 def test_sign_is_a_portrait_png_with_the_limit():

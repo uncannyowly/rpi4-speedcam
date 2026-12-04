@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .config import Settings
 from .render import crop_box
 from .report import Pass
-from .rules import limit
+from .rules import display_speed, limit
 from .stamp import draw_stamp, stamp_lines
 
 SIGN_FONT = Path(__file__).parent / "static" / "fonts" / "Overpass.ttf"  # modeled on road-sign lettering
@@ -45,9 +45,11 @@ DOC_RELS = (HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/pack
 	f'<Relationship Id="rIdCar" Type="{REL}/image" Target="media/car.jpg"/></Relationships>')
 
 
-def message(limit: int, unit: str) -> str:
-	"""Blocks split by a blank line become paragraphs; a single line break stays inside one."""
-	return (f"Friendly reminder: the speed limit is {limit} {unit} in residential neighborhoods.\n\n"
+def message(limit: int, unit: str, speed: int) -> str:
+	"""Blocks split by a blank line become paragraphs; a single line break stays inside one.
+	`speed` is the pass's average, as the picture's AVG corner shows it."""
+	return (f"Friendly reminder: the speed limit is {limit} {unit} in residential neighborhoods.\n"
+		f"Your estimated speed was: {speed} {unit}\n\n"
 		"There are children with special needs in this area.\nPlease do the right thing. Thanks!")
 
 
@@ -157,4 +159,4 @@ def build_docx(sign: bytes, photo: bytes, photo_size: tuple[int, int], text: str
 def reminder_docx(snapshot: Path, p: Pass, settings: Settings) -> bytes:
 	lim = limit(settings)
 	photo, size = car_picture(snapshot, p, settings.unit)
-	return build_docx(sign_png(lim), photo, size, message(lim, settings.unit))
+	return build_docx(sign_png(lim), photo, size, message(lim, settings.unit, display_speed(p.mps, settings.unit)))
