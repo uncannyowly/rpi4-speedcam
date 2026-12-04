@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-import cv2
 
 from .config import Settings
 from .geometry import MPS_TO
@@ -120,6 +119,7 @@ class DetectionStore:
 		with self._lock:
 			path = self.data_dir / snap
 			path.parent.mkdir(parents=True, exist_ok=True)
+			import cv2  # loaded on first use; the report process reads this module without OpenCV
 			cv2.imwrite(str(path), det.snapshot, [cv2.IMWRITE_JPEG_QUALITY, 85])
 			new_file = not self.csv_path.exists()
 			with open(self.csv_path, "a", newline="", encoding="utf-8") as f:

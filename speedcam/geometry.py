@@ -8,7 +8,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-import cv2
 import numpy as np
 
 Point = tuple[float, float]
@@ -83,12 +82,14 @@ def hotspot_mask(polygons, lores_size=LORES_SIZE, main_size=MAIN_SIZE) -> np.nda
 	sx, sy = w / main_size[0], h / main_size[1]
 	mask = np.zeros((h, w), np.uint8)
 	pts = [np.array([[round(x * sx), round(y * sy)] for x, y in poly], np.int32) for poly in polygons]
+	import cv2  # here, not at the top: the report process imports this module and never needs OpenCV
 	cv2.fillPoly(mask, pts, 255)
 	return mask
 
 
 def edge_band(mask: np.ndarray, width_px: int = 3) -> np.ndarray:
 	k = 2 * width_px + 1
+	import cv2
 	inner = cv2.bitwise_xor(mask, cv2.erode(mask, np.ones((k, k), np.uint8)))
 	band = inner.copy()
 	band[:width_px, :] = 255

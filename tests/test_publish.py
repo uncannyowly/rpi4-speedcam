@@ -163,3 +163,12 @@ def test_main_page_prints_html(data, tmp_path, capsysbinary):
 	code = main(["page", "--start", "2026-12-03", "--end", "2026-12-09", "--data", str(data), "--config", str(config_file(tmp_path))])
 	assert code == 0
 	assert capsysbinary.readouterr().out.startswith(b"<!doctype html>")
+
+
+def test_publish_process_does_not_load_opencv():
+	# importing OpenCV takes ~7 s of CPU on the throttled Pi and cost the camera frames;
+	# the report process never needs it
+	import sys
+	code = "import sys, speedcam.publish, speedcam.jobs; print('cv2' in sys.modules)"
+	r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).parent.parent)
+	assert r.stdout.strip() == "False", r.stderr
