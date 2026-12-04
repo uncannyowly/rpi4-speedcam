@@ -20,8 +20,8 @@ SETTING_LIMITS = {
 	"stream_fps": (int, 1, 30),
 	"speed_limit_mps": (float, 1.0, 60.0),
 	"report_floor_mps": (float, 0.0, 20.0),
-	"keep_days": (int, 1, 3650),
-	"keep_speeder_days": (int, 1, 3650),
+	"keep_days": (int, 7, 3650),  # floors: a typo can't let tonight's cleanup delete months of snapshots
+	"keep_speeder_days": (int, 30, 3650),
 }
 # text setting name -> pattern the stripped value must fully match
 TEXT_SETTINGS = {
@@ -149,6 +149,8 @@ def _settings_update(current: Settings, update) -> Settings:
 			values[key] = _coord(key, value, COORD_SETTINGS[key])
 		else:
 			raise ValueError(f"unknown setting {key!r}")
+	if values["keep_speeder_days"] < values["keep_days"]:
+		raise ValueError("keep_speeder_days must be at least keep_days (speeders' snapshots are kept longer)")
 	return Settings(**values)
 
 

@@ -191,3 +191,15 @@ def test_old_config_file_loads_with_defaults(tmp_path):
 	assert cfg.settings.fps == 45
 	assert cfg.settings.speed_limit_mps == 11.176
 	assert cfg.cal_check is None
+
+
+def test_retention_has_safe_minimums():
+	# a typo here would let tonight's cleanup delete months of snapshots for good
+	with pytest.raises(ValueError):
+		_settings(keep_days=3)
+	with pytest.raises(ValueError):
+		_settings(keep_speeder_days=10)
+	with pytest.raises(ValueError, match="keep_speeder_days"):
+		_settings(keep_days=60, keep_speeder_days=40)
+	s = _settings(keep_days=7, keep_speeder_days=30)
+	assert (s.keep_days, s.keep_speeder_days) == (7, 30)

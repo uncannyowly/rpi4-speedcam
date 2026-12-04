@@ -179,6 +179,9 @@ $("settings-form").onsubmit = async (e) => {
 		publish_target: $("set-target").value.trim(),
 		publish_nightly: $("set-nightly").checked,
 	};
+	const was = cfg.settings;
+	if ((settings.keep_days < was.keep_days || settings.keep_speeder_days < was.keep_speeder_days) &&
+		!confirm("Keep snapshots for fewer days? Tonight's cleanup (12:15 AM) permanently deletes the older ones.")) return;
 	if (await post({ settings }, "Settings saved.")) {
 		$("settings-form").hidden = true;
 		$("cc-form").hidden = true;
