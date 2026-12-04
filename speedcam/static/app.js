@@ -35,7 +35,7 @@ function redraw() {
 	ctx.beginPath();
 	pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * sx, y * sy) : ctx.moveTo(x * sx, y * sy)));
 	ctx.stroke();
-	ctx.font = `${13 * devicePixelRatio}px system-ui, sans-serif`;
+	ctx.font = `${13 * devicePixelRatio}px "Overpass", system-ui, sans-serif`;
 	pts.forEach(([x, y], i) => {
 		ctx.beginPath();
 		ctx.arc(x * sx, y * sy, 5 * devicePixelRatio, 0, Math.PI * 2);
@@ -105,44 +105,113 @@ $("cal-form").onsubmit = async (e) => {
 };
 
 // ---------- settings ----------
+const round1 = (v) => +v.toFixed(1);
+let shownUnit = "mph"; // the unit the settings fields are showing
+
 $("btn-settings").onclick = () => {
-	const f = $("settings-form");
-	f.hidden = !f.hidden;
-	if (!f.hidden) fillSettings();
+	const open = $("settings-form").hidden;
+	$("settings-form").hidden = !open;
+	$("cc-form").hidden = !open;
+	if (open) {
+		fillSettings();
+		fillCalCheck();
+		loadWeatherStatus();
+	}
 };
 
+function setUnitLabels(unit) {
+	document.querySelectorAll(".set-unit-text").forEach((el) => (el.textContent = unit));
+}
+
 function fillSettings() {
-	const s = cfg.settings;
+	const s = cfg.settings, k = TO_UNIT[s.unit];
+	shownUnit = s.unit;
+	setUnitLabels(s.unit);
 	$("set-unit").value = s.unit;
 	$("set-fps").value = s.fps;
 	$("set-stream").value = s.stream_fps;
 	$("set-min").value = s.min_object_px;
 	$("set-sens").value = s.sensitivity;
 	$("set-sens-val").textContent = s.sensitivity;
-	$("set-minspeed-unit").textContent = s.unit;
-	$("set-minspeed").value = +(s.min_log_speed_mps * TO_UNIT[s.unit]).toFixed(1);
+	$("set-minspeed").value = round1(s.min_log_speed_mps * k);
+	$("set-limit").value = Math.round(s.speed_limit_mps * k);
+	$("set-floor").value = round1(s.report_floor_mps * k);
+	$("set-title").value = s.site_title;
+	$("set-keep").value = s.keep_days;
+	$("set-keep-speeders").value = s.keep_speeder_days;
+	$("set-entity").value = s.weather_entity;
+	$("set-lat").value = s.lat == null ? "" : s.lat;
+	$("set-lon").value = s.lon == null ? "" : s.lon;
+	$("set-target").value = s.publish_target;
+	$("set-nightly").checked = s.publish_nightly;
 }
 
 $("set-sens").oninput = () => ($("set-sens-val").textContent = $("set-sens").value);
 $("set-unit").onchange = () => {
-	const old = $("set-minspeed-unit").textContent, unit = $("set-unit").value;
-	const mps = Number($("set-minspeed").value) / TO_UNIT[old];
-	$("set-minspeed-unit").textContent = unit;
-	$("set-minspeed").value = +(mps * TO_UNIT[unit]).toFixed(1);
+	const unit = $("set-unit").value, k = TO_UNIT[unit] / TO_UNIT[shownUnit];
+	$("set-minspeed").value = round1(Number($("set-minspeed").value) * k);
+	$("set-limit").value = Math.round(Number($("set-limit").value) * k);
+	$("set-floor").value = round1(Number($("set-floor").value) * k);
+	shownUnit = unit;
+	setUnitLabels(unit);
 };
+
+const coord = (id) => ($(id).value.trim() === "" ? null : Number($(id).value));
 
 $("settings-form").onsubmit = async (e) => {
 	e.preventDefault();
-	const unit = $("set-unit").value;
+	const unit = $("set-unit").value, k = TO_UNIT[unit];
 	const settings = {
 		unit,
 		fps: Number($("set-fps").value),
 		stream_fps: Number($("set-stream").value),
 		min_object_px: Number($("set-min").value),
 		sensitivity: Number($("set-sens").value),
-		min_log_speed_mps: Number($("set-minspeed").value) / TO_UNIT[unit],
+		min_log_speed_mps: Number($("set-minspeed").value) / k,
+		speed_limit_mps: Number($("set-limit").value) / k,
+		report_floor_mps: Number($("set-floor").value) / k,
+		site_title: $("set-title").value,
+		keep_days: Number($("set-keep").value),
+		keep_speeder_days: Number($("set-keep-speeders").value),
+		weather_entity: $("set-entity").value,
+		lat: coord("set-lat"),
+		lon: coord("set-lon"),
+		publish_target: $("set-target").value.trim(),
+		publish_nightly: $("set-nightly").checked,
 	};
-	if (await post({ settings }, "Settings saved.")) $("settings-form").hidden = true;
+	if (await post({ settings }, "Settings saved.")) {
+		$("settings-form").hidden = true;
+		$("cc-form").hidden = true;
+	}
+};
+
+async function loadWeatherStatus() {
+	const el = $("ha-status");
+	try {
+		const w = await (await fetch("/api/weather")).json();
+		let text = "Home Assistant: " + (w.state === "error" ? `error: ${w.detail}` : w.state);
+		if (w.reading) text += `. Now: ${w.reading.label}${w.reading.temp == null ? "" : `, ${Math.round(w.reading.temp)}${w.reading.temp_unit}`}`;
+		if (!w.location_set) text += ". Location not set yet, so time of day can't be worked out.";
+		el.textContent = text;
+		el.className = "note " + (w.state === "connected" ? "" : "muted");
+	} catch (err) {
+		el.textContent = "Home Assistant: could not check.";
+	}
+}
+
+// ---------- calibration check ----------
+function fillCalCheck() {
+	const c = cfg.cal_check;
+	$("cc-current").textContent = c
+		? `Last check ${c.date}: drove ${c.driven} ${c.unit}, the camera read ${c.measured} ${c.unit}.`
+		: "Not checked yet.";
+	if (!$("cc-date").value) $("cc-date").value = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
+}
+
+$("cc-form").onsubmit = async (e) => {
+	e.preventDefault();
+	const cal_check = { date: $("cc-date").value, driven: Number($("cc-driven").value), measured: Number($("cc-measured").value), unit: cfg.settings.unit };
+	if (await post({ cal_check }, "Calibration check saved. The report shows it.")) fillCalCheck();
 };
 
 // ---------- server ----------
@@ -159,8 +228,9 @@ async function post(update, okText) {
 			return false;
 		}
 		cfg = data;
-		renderSigns(); // the unit may have changed
+		renderSigns(); // the unit or limit may have changed
 		showMsg(okText);
+		fetch("/api/summary").then((s) => s.json()).then((s) => setSummary(s, false)).catch(() => {}); // today's % over uses the limit
 		return true;
 	} catch (err) {
 		showMsg("Could not reach the camera. Check that it is running.", true);
@@ -174,13 +244,14 @@ function showMsg(text, isError = false) {
 	m.className = "msg " + (isError ? "error" : "ok");
 }
 
-// ---------- speed signs and since-boot counter ----------
+// ---------- signs, LED and tabs ----------
 let summary = null;
+let showingPass = false; // the LED is showing a passing car's speed
+let ledTimer = null;
 
-const SIGNS = [
-	["avg", "avg_mps", "Average speed", "over"],
-	["min", "min_mps", "Slowest speed", "slowest half second of"],
-	["top", "max_mps", "Top speed", "fastest half second of"],
+const SIDE_SIGNS = [
+	["min", "min_mps", "Slowest speed today", "slowest half second of"],
+	["top", "max_mps", "Top speed today", "fastest half second of"],
 ];
 
 function bump(id) {
@@ -190,32 +261,49 @@ function bump(id) {
 	face.classList.add("wobble");
 }
 
+const unitNow = () => (cfg ? cfg.settings.unit : "mph");
+const toShown = (mps) => Math.round(mps * TO_UNIT[unitNow()]);
+
+function renderLed() {
+	if (showingPass) return;
+	const s = summary || {};
+	const unit = unitNow();
+	$("avg-label").textContent = "AVG SPEED";
+	$("avg-num").textContent = s.avg_mps == null ? "--" : toShown(s.avg_mps);
+	$("avg-sub").textContent = unit.toUpperCase();
+	const label = s.avg_mps == null
+		? "Average speed today: no passes logged yet"
+		: `Average speed today ${(s.avg_mps * TO_UNIT[unit]).toFixed(1)} ${unit} over ${s.count} pass${s.count === 1 ? "" : "es"} (low-confidence passes left out)`;
+	$("avg-sign").setAttribute("aria-label", label);
+	$("avg-sign").title = label;
+}
+
 function renderSigns(wobble = false) {
-	const unit = cfg ? cfg.settings.unit : "mph";
+	const unit = unitNow();
 	const s = summary || {};
 	document.querySelectorAll(".sign-unit-text").forEach((el) => (el.textContent = unit.toUpperCase()));
-	for (const [key, field, name, how] of SIGNS) {
+	renderLed();
+	for (const [key, field, name, how] of SIDE_SIGNS) {
 		const v = s[field] == null ? null : s[field] * TO_UNIT[unit];
 		const num = $(`${key}-num`);
 		const before = num.textContent;
 		num.textContent = v == null ? "--" : Math.round(v);
-		const passes = `${s.count} pass${s.count === 1 ? "" : "es"}`;
 		const label = v == null
 			? `${name}: no passes logged yet`
-			: key === "avg"
-				? `${name} ${v.toFixed(1)} ${unit} over ${passes} (low-confidence passes left out)`
-				: `${name} ${v.toFixed(1)} ${unit}: the ${how} any of ${passes}`;
+			: `${name} ${v.toFixed(1)} ${unit}: the ${how} any of today's ${s.count} pass${s.count === 1 ? "" : "es"}`;
 		$(`${key}-sign`).setAttribute("aria-label", label);
 		$(`${key}-sign`).title = label;
 		if (wobble && num.textContent !== before) bump(`${key}-face`);
 	}
+	const limit = cfg ? cfg.limit : "--";
+	$("st-over").textContent = `${s.today_over_pct == null ? "--" : Math.round(s.today_over_pct)}% OVER ${limit} TODAY`;
 	if (s.since_boot != null) {
-		$("st-count").textContent = `${s.since_boot} vehicle${s.since_boot === 1 ? "" : "s"} since boot`;
-		$("st-rate").textContent = s.per_hour == null ? "-- per hour" : `${s.per_hour} per hour`;
+		$("st-count").textContent = `${s.since_boot} VEHICLE${s.since_boot === 1 ? "" : "S"} SINCE BOOT`;
+		$("st-rate").textContent = s.per_hour == null ? "-- / HR" : `${s.per_hour} / HR`;
 	}
 	if (s.boot_time) {
 		const b = new Date(s.boot_time);
-		$("st-boot").textContent = "booted " + fmtTime(s.boot_time);
+		$("st-boot").textContent = "BOOTED " + fmtTime(s.boot_time).toUpperCase();
 		$("st-boot").title = `The Pi booted ${b.toLocaleString()}`;
 	}
 }
@@ -225,55 +313,97 @@ function setSummary(s, wobble) {
 	renderSigns(wobble);
 }
 
-// ---------- detections ----------
+// A radar sign moment: show the passing car's speed for 3 seconds, red and flashing when it sped.
+function ledShowPass(row) {
+	if (!cfg || row.confidence !== "ok") return; // never flash a wobbly reading at the street
+	const v = toShown(Number(row.speed_mps));
+	const sped = v > cfg.limit;
+	showingPass = true;
+	$("avg-label").textContent = "YOUR SPEED";
+	$("avg-num").textContent = v;
+	$("avg-sub").textContent = sped ? "SLOW DOWN" : unitNow().toUpperCase();
+	$("avg-face").classList.toggle("flash", sped);
+	clearTimeout(ledTimer);
+	ledTimer = setTimeout(() => {
+		showingPass = false;
+		$("avg-face").classList.remove("flash");
+		renderLed();
+	}, 3000);
+}
+
+// ---------- recent passes ----------
 function fmtTime(iso) {
 	const d = new Date(iso);
 	if (isNaN(d)) return iso;
 	const sameDay = d.toDateString() === new Date().toDateString();
-	return sameDay ? d.toLocaleTimeString() : d.toLocaleString();
+	return sameDay ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+const ARROWS = { "L→R": "→", "R→L": "←" };
+
+function el(tag, cls, text) {
+	const e = document.createElement(tag);
+	if (cls) e.className = cls;
+	if (text != null) e.textContent = text;
+	return e;
+}
+
+function conditions(row) {
+	const parts = [];
+	if (row.daypart) parts.push(row.daypart);
+	const label = cfg && cfg.weather_labels[row.weather];
+	if (label) parts.push(label);
+	if (row.temp) parts.push(`${Math.round(Number(row.temp))}${row.temp_unit}`);
+	return parts.join(", ");
 }
 
 function detItem(row, isNew) {
-	const li = document.createElement("li");
-	if (isNew) li.className = "new";
-	const a = document.createElement("a");
+	const li = el("li", isNew ? "new" : "");
+	const a = el("a", "thumb");
 	a.href = "/" + row.snapshot;
 	a.target = "_blank";
-	const im = document.createElement("img");
+	const im = el("img");
 	im.loading = "lazy";
 	im.alt = `Snapshot at ${row.speed} ${row.unit}`;
 	im.src = "/" + row.snapshot;
 	a.append(im);
-	const info = document.createElement("div");
-	const sp = document.createElement("span");
-	sp.className = "speed";
-	sp.textContent = `${row.speed} ${row.unit}`;
-	const dir = document.createElement("span");
-	dir.className = "dir";
-	dir.textContent = row.direction;
-	info.append(sp, dir);
+	const box = (row.bbox || "").split(" ").map(Number);
+	if (box.length === 4 && box.every((n) => Number.isFinite(n)) && box[2] > 0) {
+		const b = el("span", "box");
+		b.style.left = `${box[0] / W * 100}%`;
+		b.style.top = `${box[1] / H * 100}%`;
+		b.style.width = `${box[2] / W * 100}%`;
+		b.style.height = `${box[3] / H * 100}%`;
+		a.append(b);
+	}
+	const info = el("div");
+	const line = el("div", "pass-line");
+	const shown = toShown(Number(row.speed_mps));
+	line.append(el("span", "plate", shown), el("span", "unit", unitNow()), el("span", "dir", ARROWS[row.direction] || row.direction));
+	if (cfg && row.confidence === "ok" && shown > cfg.limit) {
+		const dia = el("span", "dia");
+		dia.title = `${shown - cfg.limit} over the limit`;
+		dia.append(el("i", "", `+${shown - cfg.limit}`));
+		line.append(dia);
+	}
+	info.append(line, el("div", "pass-when", fmtTime(row.time)));
+	const cond = conditions(row);
+	if (cond) info.append(el("div", "pass-cond", cond));
 	if (row.speed_min && row.speed_max) {
-		const range = document.createElement("div");
-		range.className = "range";
-		range.textContent = `min ${row.speed_min} · peak ${row.speed_max}`;
+		const range = el("div", "range", `min ${row.speed_min} · peak ${row.speed_max}`);
 		range.title = "Slowest and fastest half second of the pass; the big number is the average";
 		info.append(range);
 	}
-	const when = document.createElement("div");
-	when.className = "muted";
-	when.textContent = fmtTime(row.time);
-	info.append(when);
-	if (row.confidence === "low") {
-		const tag = document.createElement("span");
-		tag.className = "tag";
-		tag.textContent = "low confidence";
-		info.append(tag);
-	}
+	if (row.confidence === "low") info.append(el("span", "tag", "low confidence"));
 	li.append(a, info);
 	return li;
 }
 
+let rowsShown = [];
+
 function addDetection(row, isNew) {
+	rowsShown.unshift(row);
+	rowsShown = rowsShown.slice(0, 50);
 	const list = $("dets");
 	list.prepend(detItem(row, isNew));
 	while (list.children.length > 50) list.lastChild.remove();
@@ -282,13 +412,14 @@ function addDetection(row, isNew) {
 }
 
 function emptyList() {
+	rowsShown = [];
 	$("dets").replaceChildren();
 	$("dets-empty").hidden = false;
 	$("btn-clear-dets").hidden = true;
 }
 
 $("btn-clear-dets").onclick = async () => {
-	if (!confirm("Delete every logged detection and its snapshot? This cannot be undone.")) return;
+	if (!confirm("Delete every logged detection and snapshot? This also empties the speeder report history, and the next publish will publish an empty report. This cannot be undone.")) return;
 	try {
 		const r = await fetch("/api/detections/clear", {
 			method: "POST",
@@ -338,27 +469,23 @@ function renderHealth(h) {
 	const dl = $("pi-health");
 	dl.replaceChildren();
 	for (const [k, v, cls] of healthRows(h)) {
-		const dt = document.createElement("dt");
-		dt.textContent = k;
-		const dd = document.createElement("dd");
-		dd.textContent = v;
-		if (cls) dd.className = cls;
-		dl.append(dt, dd);
+		const dd = el("dd", cls, v);
+		dl.append(el("dt", "", k), dd);
 	}
 	$("pi-checked").textContent = "checked " + new Date(h.checked * 1000).toLocaleTimeString();
-	const chip = $("st-health");
+	const tab = $("st-health");
 	if (h.status === "ok") {
-		chip.textContent = "Pi OK";
+		tab.textContent = "PI OK";
 	} else if (h.power === "under-voltage now") {
-		chip.textContent = "Pi: under-voltage";
+		tab.textContent = "PI: LOW POWER";
 	} else if (h.temp_c != null && h.temp_c >= 80) {
-		chip.textContent = `Pi: hot ${Math.round(h.temp_c)} °C`;
+		tab.textContent = `PI: HOT ${Math.round(h.temp_c)} °C`;
 	} else if (h.status === "problem") {
-		chip.textContent = "Pi: slowed down";
+		tab.textContent = "PI: SLOWED DOWN";
 	} else {
-		chip.textContent = "Pi: check power";
+		tab.textContent = "PI: CHECK POWER";
 	}
-	chip.className = "chip chip-btn " + (h.status === "ok" ? "ok" : h.status === "warning" ? "warn" : "bad");
+	tab.className = "tab tab-btn " + (h.status === "ok" ? "ok" : h.status === "warning" ? "warn" : "bad");
 	const sel = $("pi-tz");
 	if (h.timezone && sel.dataset.loaded && document.activeElement !== sel) sel.value = h.timezone;
 }
@@ -369,8 +496,8 @@ async function fetchHealth() {
 		renderHealth(h);
 		return h;
 	} catch (err) {
-		$("st-health").textContent = "Pi: not reachable";
-		$("st-health").className = "chip chip-btn bad";
+		$("st-health").textContent = "PI: NOT REACHABLE";
+		$("st-health").className = "tab tab-btn bad";
 		return null;
 	}
 }
@@ -430,28 +557,42 @@ $("btn-reboot").onclick = () => {
 };
 
 setInterval(() => { if ($("pi-panel").hidden) fetchHealth(); }, 15000);
-// the per-hour rate drifts as time passes even with no new vehicles
+// the per-hour rate drifts as time passes, and "today" rolls over at midnight
 setInterval(async () => {
-	try { setSummary(await (await fetch("/api/summary")).json(), false); } catch (err) { /* offline; SSE shows it */ }
+	try { setSummary(await (await fetch("/api/summary")).json(), false); } catch (err) { /* offline; the overlay shows it */ }
 }, 60000);
+
+// ---------- camera overlay (browser only; snapshots stay clean) ----------
+function osdTime(iso) {
+	const [d, t] = String(iso).split("T");
+	const [y, m, dd] = (d || "").split("-");
+	return y && t ? `${m}-${dd}-${y}  ${t}` : "--";
+}
+
+function renderStatus(s) {
+	$("osd-fps").textContent = `${Math.round(s.fps)} FPS · ${s.objects} MOVING`;
+	if (s.time) $("osd-time").textContent = osdTime(s.time);
+	const w = s.weather;
+	$("osd-weather").hidden = !w;
+	if (w) $("osd-weather").textContent = `${w.temp == null ? "" : `${Math.round(w.temp)}${w.temp_unit} `}${w.label}`;
+}
+
+function setLink(up) {
+	$("osd-rec").textContent = up ? "● REC" : "○ NO LINK";
+	$("osd-rec").className = up ? "rec" : "rec nolink";
+}
 
 // ---------- live connection ----------
 function connect() {
 	const es = new EventSource("/api/events");
-	es.onopen = () => {
-		$("st-conn").textContent = "live";
-		$("st-conn").className = "chip live";
-	};
-	es.onerror = () => {
-		$("st-conn").textContent = "reconnecting";
-		$("st-conn").className = "chip down";
-	};
-	es.addEventListener("status", (e) => {
-		const s = JSON.parse(e.data);
-		$("st-fps").textContent = `${Math.round(s.fps)} fps`;
-		$("st-obj").textContent = `${s.objects} moving`;
+	es.onopen = () => setLink(true);
+	es.onerror = () => setLink(false);
+	es.addEventListener("status", (e) => renderStatus(JSON.parse(e.data)));
+	es.addEventListener("detection", (e) => {
+		const row = JSON.parse(e.data);
+		addDetection(row, true);
+		ledShowPass(row);
 	});
-	es.addEventListener("detection", (e) => addDetection(JSON.parse(e.data), true));
 	es.addEventListener("cleared", emptyList); // cleared from this or another open page
 	es.addEventListener("summary", (e) => setSummary(JSON.parse(e.data), true));
 }

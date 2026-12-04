@@ -4,55 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Speed camera</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-	<h1>Speed camera</h1>
+<header class="top">
+	<h1 class="guide">SPEED CAMERA<small>Live from the street</small></h1>
 	<div class="signs">
-		<div class="sign-wrap side left" id="min-sign" role="img" aria-label="Slowest speed: no passes logged yet">
-			<div class="sign" id="min-face">
-				<span class="sign-word">MIN</span>
-				<span class="sign-word">SPEED</span>
-				<span class="sign-num" id="min-num">--</span>
-				<span class="sign-unit sign-unit-text">MPH</span>
+		<div class="rs side left" id="min-sign" role="img" aria-label="Slowest speed today: no passes logged yet">
+			<div class="rs-face" id="min-face">
+				<span class="rs-word">MIN</span>
+				<span class="rs-word">SPEED</span>
+				<b class="rs-num" id="min-num">--</b>
+				<span class="rs-unit sign-unit-text">MPH</span>
 			</div>
-			<div class="sign-post"></div>
 		</div>
-		<div class="sign-wrap center" id="avg-sign" role="img" aria-label="Average speed: no passes logged yet">
-			<div class="sign" id="avg-face">
-				<span class="sign-word">AVERAGE</span>
-				<span class="sign-word">SPEED</span>
-				<span class="sign-num" id="avg-num">--</span>
-				<span class="sign-unit sign-unit-text" id="avg-unit">MPH</span>
+		<div class="radar" id="avg-sign" role="img" aria-label="Average speed today: no passes logged yet">
+			<div class="radar-face" id="avg-face">
+				<span class="radar-label" id="avg-label">AVG SPEED</span>
+				<span class="led" id="avg-num">--</span>
+				<span class="radar-sub" id="avg-sub">MPH</span>
 			</div>
-			<div class="sign-post"></div>
 		</div>
-		<div class="sign-wrap side right" id="top-sign" role="img" aria-label="Top speed: no passes logged yet">
-			<div class="sign" id="top-face">
-				<span class="sign-word">TOP</span>
-				<span class="sign-word">SPEED</span>
-				<span class="sign-num" id="top-num">--</span>
-				<span class="sign-unit sign-unit-text">MPH</span>
+		<div class="rs side right" id="top-sign" role="img" aria-label="Top speed today: no passes logged yet">
+			<div class="rs-face" id="top-face">
+				<span class="rs-word">TOP</span>
+				<span class="rs-word">SPEED</span>
+				<b class="rs-num" id="top-num">--</b>
+				<span class="rs-unit sign-unit-text">MPH</span>
 			</div>
-			<div class="sign-post"></div>
 		</div>
 	</div>
-	<div class="status">
-		<span id="st-conn" class="chip">connecting</span>
-		<span id="st-fps" class="chip">-- fps</span>
-		<span id="st-obj" class="chip">0 moving</span>
-		<span id="st-count" class="chip">0 vehicles since boot</span>
-		<span id="st-rate" class="chip" title="Vehicles since boot divided by hours since boot">-- per hour</span>
-		<span id="st-boot" class="chip">booted --</span>
-		<button type="button" id="st-health" class="chip chip-btn" title="Open the Pi panel">Pi --</button>
+	<div class="tabs">
+		<span id="st-count" class="tab" title="Vehicles logged since the Pi booted">0 VEHICLES SINCE BOOT</span>
+		<span id="st-over" class="tab warn" title="Share of today's confident passes over the speed limit">--% OVER -- TODAY</span>
+		<span id="st-rate" class="tab" title="Vehicles since boot divided by hours since boot">-- / HR</span>
+		<span id="st-boot" class="tab">BOOTED --</span>
+		<button type="button" id="st-health" class="tab tab-btn" title="Open the Pi panel">PI --</button>
 	</div>
 </header>
+<div class="lane" aria-hidden="true"></div>
 
 <main>
 	<section class="viewer-col">
 		<div class="viewer">
 			<img id="stream" src="/stream.mjpg" alt="Live camera view">
+			<div class="cctv-fx" aria-hidden="true"></div>
+			<span class="osd tl"><span id="osd-rec" class="rec">&#9679; REC</span>&nbsp; CAM 01</span>
+			<span class="osd tr" id="osd-fps">-- FPS</span>
+			<span class="osd bl" id="osd-time">--</span>
+			<span class="osd br" id="osd-weather" hidden></span>
 			<canvas id="draw"></canvas>
 		</div>
 		<p id="hint" class="hint">Live view. Hot spots are outlined in amber, the calibration line in blue.</p>
@@ -63,12 +64,13 @@
 			<button type="button" id="btn-clear">Clear hot spots</button>
 			<button type="button" id="btn-cal">Calibrate</button>
 			<button type="button" id="btn-settings">Settings</button>
+			<a id="btn-report" class="button go" href="/report" target="_blank" rel="noopener">Report</a>
 			<button type="button" id="btn-pi">Pi</button>
 			<button type="button" id="btn-cancel" hidden>Cancel</button>
 		</div>
 
 		<form id="cal-form" class="panel" hidden>
-			<h2>Measured distance between P1 and P2</h2>
+			<h2 class="sign-h">Measured distance between P1 and P2</h2>
 			<div class="row">
 				<label>Distance <input id="cal-dist" type="number" min="0" step="any" required></label>
 				<label>Unit
@@ -82,29 +84,75 @@
 		</form>
 
 		<form id="settings-form" class="panel" hidden>
-			<h2>Settings</h2>
-			<div class="grid">
-				<label>Speed unit
-					<select id="set-unit"><option value="mph">mph</option><option value="km/h">km/h</option></select>
-				</label>
-				<label>Camera frame rate (fps) <input id="set-fps" type="number" min="5" max="80" step="1" required></label>
-				<label>Live view rate (fps) <input id="set-stream" type="number" min="1" max="30" step="1" required></label>
-				<label>Minimum object size (pixels) <input id="set-min" type="number" min="10" max="200000" step="1" required></label>
-				<label><span>Minimum speed to log (<span id="set-minspeed-unit">mph</span>)</span> <input id="set-minspeed" type="number" min="0" step="any" required></label>
-				<label class="wide"><span>Sensitivity: <span id="set-sens-val"></span></span>
-					<input id="set-sens" type="range" min="1" max="100" step="1">
-				</label>
-			</div>
-			<p class="muted note">The camera frame rate sets how often speed is measured. The live view rate only sets how often this page gets a new picture; it can't go above the camera rate, and over Wi-Fi each picture is about 170 KB, so the network may cap it lower.</p>
+			<h2 class="sign-h">Settings</h2>
+			<fieldset>
+				<legend>Camera</legend>
+				<div class="grid">
+					<label>Speed unit
+						<select id="set-unit"><option value="mph">mph</option><option value="km/h">km/h</option></select>
+					</label>
+					<label>Camera frame rate (fps) <input id="set-fps" type="number" min="5" max="80" step="1" required></label>
+					<label>Live view rate (fps) <input id="set-stream" type="number" min="1" max="30" step="1" required></label>
+					<label>Minimum object size (pixels) <input id="set-min" type="number" min="10" max="200000" step="1" required></label>
+					<label><span>Minimum speed to log (<span class="set-unit-text">mph</span>)</span> <input id="set-minspeed" type="number" min="0" step="any" required></label>
+					<label class="wide"><span>Sensitivity: <span id="set-sens-val"></span></span>
+						<input id="set-sens" type="range" min="1" max="100" step="1">
+					</label>
+				</div>
+				<p class="muted note">The camera frame rate sets how often speed is measured. The live view rate only sets how often this page gets a new picture; it can't go above the camera rate, and over Wi-Fi each picture is about 170 KB, so the network may cap it lower.</p>
+			</fieldset>
+			<fieldset>
+				<legend>Report</legend>
+				<div class="grid">
+					<label><span>Posted speed limit (<span class="set-unit-text">mph</span>)</span> <input id="set-limit" type="number" min="1" max="130" step="1" required></label>
+					<label><span>Ignore passes slower than (<span class="set-unit-text">mph</span>)</span> <input id="set-floor" type="number" min="0" max="40" step="any" required></label>
+					<label class="wide">Report title <input id="set-title" type="text" maxlength="60" required></label>
+					<label>Keep snapshots (days) <input id="set-keep" type="number" min="1" max="3650" step="1" required></label>
+					<label>Keep speeders' snapshots (days) <input id="set-keep-speeders" type="number" min="1" max="3650" step="1" required></label>
+				</div>
+				<p class="muted note">Passes slower than the cutoff are people walking or cars parking; they are left out of counts and speeds. Speeders are passes whose speed, rounded as shown, is above the limit.</p>
+			</fieldset>
+			<fieldset>
+				<legend>Weather and location</legend>
+				<div class="grid">
+					<label class="wide">Home Assistant weather entity <input id="set-entity" type="text" maxlength="69" required></label>
+					<label>Latitude <input id="set-lat" type="number" min="-90" max="90" step="any"></label>
+					<label>Longitude <input id="set-lon" type="number" min="-180" max="180" step="any"></label>
+				</div>
+				<p id="ha-status" class="muted note">Home Assistant: checking...</p>
+			</fieldset>
+			<fieldset>
+				<legend>Publishing</legend>
+				<div class="grid">
+					<label class="wide">Publish target (user@host:) <input id="set-target" type="text" maxlength="260" placeholder="speedcam-pub@192.168.1.101:"></label>
+					<label class="check"><input id="set-nightly" type="checkbox"> Publish every night at 12:15 AM</label>
+				</div>
+				<p class="muted note">The Pi uploads the finished report pages; nothing on the public side can reach the Pi. "Publish now" is on the Report page.</p>
+			</fieldset>
 			<div class="row">
 				<button type="submit" class="primary">Save settings</button>
 				<button type="button" class="cancel">Cancel</button>
 			</div>
 		</form>
 
+		<form id="cc-form" class="panel" hidden>
+			<h2 class="sign-h">Calibration check</h2>
+			<p class="muted note">Drive past at a steady speed shown on a GPS app, then record what you drove and what the camera read. The report shows the latest check.</p>
+			<p id="cc-current" class="note">Not checked yet.</p>
+			<div class="row">
+				<label>Date <input id="cc-date" type="date" required></label>
+				<label><span>I drove (<span class="set-unit-text">mph</span>)</span> <input id="cc-driven" type="number" min="1" max="200" step="any" required></label>
+				<label><span>The camera read (<span class="set-unit-text">mph</span>)</span> <input id="cc-measured" type="number" min="1" max="200" step="any" required></label>
+			</div>
+			<div class="row">
+				<button type="submit" class="primary">Save check</button>
+				<button type="button" class="cancel">Close</button>
+			</div>
+		</form>
+
 		<section id="pi-panel" class="panel" hidden>
 			<div class="panel-head">
-				<h2>Pi</h2>
+				<h2 class="sign-h">Pi</h2>
 				<span id="pi-checked" class="muted"></span>
 			</div>
 			<dl id="pi-health" class="health"></dl>
@@ -124,7 +172,7 @@
 
 	<aside>
 		<div class="aside-head">
-			<h2>Recent detections</h2>
+			<h2 class="sign-h">Recent passes</h2>
 			<button type="button" id="btn-clear-dets" class="small" hidden>Clear all</button>
 		</div>
 		<p id="dets-empty" class="muted">Nothing yet.</p>
