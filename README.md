@@ -6,19 +6,60 @@ distance you measured once on site. Everything happens in a web page:
 
     http://192.168.1.236:8080/
 
-The page shows the live camera view with moving objects boxed and their speed drawn on,
-your hot spots (amber), the calibration line (blue), and a list of recent detections
-with snapshots. Each pass shows its average speed plus its slowest and fastest half
-second ("min" and "peak"), in case it sped up or slowed down. The little speed limit
-signs at the top show the average of every logged pass since the last clear, with the
-slowest stretch (MIN SPEED, left) and the fastest (TOP SPEED, right) of any pass
-behind it; low-confidence passes are left out. The header also counts vehicles logged
-since the Pi booted (every pass, low-confidence ones included), the average vehicles per
-hour since boot (shown after the first 6 minutes), and the boot time.
+The page is styled like road signage. It shows the live camera view with a CCTV
+overlay drawn by the browser (REC, the Pi's date and time, frame rate, moving objects,
+current weather; saved snapshots stay clean), your hot spots (amber), the calibration
+line (blue), and the recent passes. Each pass shows its speed on a white plate, which
+way it went, the time of day and weather, its slowest and fastest half second ("min"
+and "peak"), and a yellow "+N" diamond when it was over the limit; the thumbnail has the
+car's box drawn on it.
+
+The header's LED readout shows today's average speed. When a car passes it shows that
+car's speed for 3 seconds ("YOUR SPEED"), red with a flashing SLOW DOWN if it was over
+the limit, like a radar sign. Behind it, MIN SPEED (left) and TOP SPEED (right) are
+today's slowest and fastest half second of any pass. The tabs count vehicles since the
+Pi booted, today's share over the limit, vehicles per hour since boot, and the boot
+time. Passes slower than 5 mph (people walking, cars parking) count for nothing, and
+low-confidence passes are left out of every speed.
+
+## Speeder report
+
+The **Report** button opens the report for the last 7 days (or 30 days, this month,
+last month, or any dates): vehicles, the share over the posted limit (25 mph), the speed
+85% of drivers stay at or under, the top speed, speeders by hour of day, by dawn / day /
+dusk / night, weekdays vs weekends, by direction and by weather, day by day, and the 6
+fastest passes with a cropped picture of the car. **Print / Save as PDF** gives a clean
+black-on-white copy. A pass counts as speeding when its speed, rounded as shown, is
+above the limit (25.3 is not, 25.6 is "+1").
+
+The same report is published for the neighbors at **https://uncannyowly.com/speeders/**
+(later goldeneaglespeedcam.com): the last 7 days, the last 30 days and every month, with
+a weekly summary picture (`week/latest.png`) made each Monday for the week before. The
+public pages have no scripts, aren't indexed by search engines, and only show cropped
+pictures of the car, never the whole street.
+
+**Publishing.** The Pi builds the pages as plain files and uploads them with rsync to
+mrbubbles, where a locked-down web server serves them (see `deploy/web/README.md`). The
+upload key can only write into that one folder. **Publish now** is on the Report page;
+**Publish every night** (Settings) does it at 12:15 AM. The report work runs in its own
+low-priority process, so it doesn't cost the camera frames.
+
+**Calibration check.** Settings has a form to record a test drive: drive past at a
+steady speed shown on a GPS app and enter what you drove and what the camera read. The
+report shows the latest check.
+
+## Weather and time of day
+
+Every pass records the weather from Home Assistant (`weather.home`, polled every 10
+minutes) and whether it was dawn, day, dusk or night (worked out on the Pi from the sun's
+position at your location). Home Assistant access uses a non-admin, local-network-only
+HA user `speedcam`; its token is in `~/speedcam/secrets.json` (readable only by pi, never
+shown by the page or copied by `deploy.sh`). Settings shows whether Home Assistant is
+connected. If it's down, passes just get no weather.
 
 ## Pi panel
 
-The **Pi** button (or the "Pi OK" chip in the header, which turns amber or red when
+The **Pi** button (or the "PI OK" tab in the header, which turns yellow or red when
 something is wrong) opens a panel with the Pi's health, refreshed every 5 seconds:
 power (the Pi 4 can't measure its input voltage; this is its under-voltage alarm, now
 and since boot), CPU temperature, CPU speed (it drops to 600 MHz when the Pi protects
@@ -52,13 +93,19 @@ another program" and exits.
    then **Close shape**. Draw as many as you like. Motion outside every hot spot is
    ignored (trees, flags, a sidewalk). With no hot spots, the whole image is watched.
    **Clear hot spots** removes them all.
-3. **Settings.** Speed unit (mph or km/h), camera frame rate (how often speed is
-   measured), live view rate (how often the page gets a new picture, 1 to 30 fps, never
-   above the camera rate; over the Pi's Wi-Fi the network may cap it lower), minimum
-   object size (in pixels of the 1280x960 image), sensitivity (higher catches fainter
-   motion), and the slowest speed worth logging.
-4. **Clearing detections.** **Clear all** next to "Recent detections" deletes the whole
-   log and every snapshot after you confirm. Every open page empties its list.
+3. **Settings.**
+   - Camera: speed unit (mph or km/h), camera frame rate (how often speed is measured),
+     live view rate (1 to 30 fps, never above the camera rate; over the Pi's Wi-Fi the
+     network may cap it lower), minimum object size (in pixels of the 1280x960 image),
+     sensitivity (higher catches fainter motion), and the slowest speed worth logging.
+   - Report: posted speed limit, the speed below which passes are ignored (5 mph), the
+     report title, and how long to keep snapshots (30 days; speeders' 365 days).
+   - Weather and location: the Home Assistant weather entity, latitude and longitude
+     (filled in from Home Assistant automatically).
+   - Publishing: the upload target (`speedcam-pub@192.168.1.101:`) and nightly publishing.
+4. **Clearing detections.** **Clear all** next to "Recent passes" deletes the whole log
+   and every snapshot after you confirm. That also empties the report's history, and the
+   next publish publishes an empty report.
 
 ## How speed is measured
 
@@ -90,23 +137,37 @@ calibrated path, at about the same distance from the camera as the P1 to P2 line
 ## Files on the Pi
 
     ~/speedcam/                  program (copied from the desktop with ./deploy.sh)
-    ~/speedcam/config.json       hot spots, calibration, settings
+    ~/speedcam/config.json       hot spots, calibration, settings, calibration check
+    ~/speedcam/secrets.json      Home Assistant url and token (mode 600, not in git)
     ~/speedcam/data/detections.csv
-                                 every logged pass: time, speed (average), unit,
-                                 speed_mps, direction, confidence, frames, snapshot,
-                                 speed_min, speed_max
+                                 every logged pass, kept forever: time, speed (average),
+                                 unit, speed_mps, direction, confidence, frames, snapshot,
+                                 speed_min, speed_max, weather, temp, temp_unit, daypart,
+                                 bbox (the car's box in the snapshot: x y w h)
     ~/speedcam/data/snaps/YYYY-MM-DD/
-                                 snapshots; the newest 5,000 are kept
+                                 clean snapshots; kept 30 days, speeders' 365 days
+    ~/speedcam/data/site/        the built report (what gets uploaded)
+    ~/speedcam/data/publish_status.json, publish.log
+                                 the last publish result, and the publish process's log
+    ~/.ssh/speedcam_publish      the upload key (write-only into the web server's folder)
+
+**One-time migration (done 2026-12-03).** `python3 -m speedcam.migrate` (camera stopped)
+moved the passes logged before the timezone change from GMT to local time, recovered each
+old snapshot's box from the red box burned into it, and filled in weather (from Home
+Assistant's history) and time of day. It backs the log up first
+(`detections.csv.bak-*`); a full copy of the data from before is in
+`~/speedcam-data-backup-2026-12-03`.
 
 The old robot navigation app was retired; it is archived in
 `~/archive/robot_nav-2026-12-03.tar.gz`.
 
 ## Development
 
-Source lives on the desktop in `/mnt/data/git/pi-speedcam`. Tests need OpenCV, so they
-run on the Pi:
+Source lives on the desktop in `/mnt/data/git/pi-speedcam`. Tests need OpenCV and
+Pillow, so they run on the Pi (about 4 minutes):
 
     ./deploy.sh && ssh pi@192.168.1.236 'cd ~/speedcam && python3 -m pytest -q'
 
 Packages (all from apt): python3-picamera2, python3-opencv, python3-numpy, python3-flask,
-python3-pytest.
+python3-pil, python3-pytest, rsync. Fonts (Overpass, Overpass Mono, Doto) are bundled in
+`speedcam/static/fonts` under the SIL Open Font License.
