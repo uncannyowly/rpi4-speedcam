@@ -67,3 +67,12 @@ apply and he should switch them off.
 
 Module layout, how the store keeps directions for the since-boot count, exact copy and
 styling of the list (follow the existing form's look; no em dashes).
+
+## Changes after review (2026-12-04)
+
+- **Retention keeps more, never less:** a snapshot is kept as a speeder's if either its raw or
+  its corrected speed is over the limit. Judging by the corrected speed alone would let a check
+  that is later switched off cause pictures to be deleted for good.
+- **Weekly images follow the correction:** each weekly image is still drawn once, but when the
+  checks in use change, every week's image is redrawn (the factors used are recorded in
+  `data/week_corrections.json`, off the public site).

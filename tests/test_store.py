@@ -351,13 +351,17 @@ def test_since_boot_count_uses_the_correction(tmp_path):
 	assert DetectionStore(tmp_path, boot_time=boot).summary(now=NOW)["since_boot"] == 1  # a fresh store starts uncorrected
 
 
-def test_retention_judges_speeders_by_corrected_speed(tmp_path):
+def test_retention_never_deletes_more_because_of_a_correction(tmp_path):
+	# a check can be switched off again, but a deleted picture can't come back: a pass is kept
+	# as a speeder's if either its raw or its corrected speed is over the 25 limit
 	from datetime import timedelta
 	from speedcam.store import prune_snapshots
 	now = datetime(2026, 12, 3, 13, 0)
-	d = det(mps=27 / 2.2369363)
 	store = DetectionStore(tmp_path)
-	row = store.add(Detection(now - timedelta(days=40), d.track_id, d.speed, d.label, d.snapshot, d.bbox), "mph")
-	assert prune_snapshots(tmp_path, Settings(), now) == 0  # 27 mph: a speeder, kept a year
-	assert prune_snapshots(tmp_path, Settings(), now, factors={"L→R": 0.9}) == 1  # 24 mph: kept 30 days
-	assert not (tmp_path / row["snapshot"]).exists()
+	rows = []
+	for i, mph in enumerate((27, 24)):  # both L→R, 40 days old (past keep_days 30)
+		d = det(track_id=i, mps=mph / 2.2369363)
+		rows.append(store.add(Detection(now - timedelta(days=40, minutes=i), d.track_id, d.speed, d.label, d.snapshot, d.bbox), "mph"))
+	assert prune_snapshots(tmp_path, Settings(), now, factors={"L→R": 1.15}) == 0  # 24 corrects to 28: a speeder
+	assert prune_snapshots(tmp_path, Settings(), now, factors={"L→R": 0.9}) == 1  # 27 corrects to 24 but stays
+	assert (tmp_path / rows[0]["snapshot"]).exists() and not (tmp_path / rows[1]["snapshot"]).exists()

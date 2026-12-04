@@ -250,3 +250,19 @@ def test_crop_name_changes_with_the_correction():
 	a = _crop_name(p, "mph")
 	b = _crop_name(Pass(*[getattr(p, f) for f in Pass.__slots__ if f != "factor"], factor=0.9), "mph")
 	assert a and b and a != b and a.endswith(".jpg") and b.endswith(".jpg")
+
+
+def test_weekly_images_follow_the_correction(data):
+	# a new check re-corrects every pass, so every weekly image is redrawn, not just this week's
+	from speedcam.config import CalCheck
+	site = data / "site"
+	build_site(data, cfg(), date(2026, 11, 25))  # draws 2026-W47 (Nov 16 to 22, the Nov 20 pass)
+	build_site(data, cfg(), TODAY)  # draws 2026-W49
+	images = [site / "week" / n for n in ("2026-W47.png", "2026-W49.png", "latest.png")]
+	before = [p.read_bytes() for p in images]
+	checked = Config(calibration=CAL, settings=Settings(), cal_checks=(CalCheck("2026-12-01", 25.0, 29.0, "mph", "L→R"),))
+	build_site(data, checked, TODAY)
+	after = [p.read_bytes() for p in images]
+	assert all(a != b for a, b in zip(after, before))
+	build_site(data, cfg(), TODAY)  # the check switched off again: back to the raw readings
+	assert [p.read_bytes() for p in images] == before

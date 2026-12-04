@@ -147,10 +147,26 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 
 	monday, sunday, label = last_full_week(today)
 	week_png = site / "week" / f"{label}.png"
-	week = _in(passes, monday, sunday)
-	if week and not week_png.exists():  # past weeks don't change; each image is drawn once
-		rep = build_report(week, s, monday, sunday)
-		render_weekly(rep, title=s.site_title, label=label, crop=crops.path(rep.top) if rep.top else None, out=week_png)
+	# each image is drawn once, unless the calibration checks change: then every week is redrawn,
+	# because a new check re-corrects every pass (images from before checks carry no file: "{}")
+	drawn_with = data_dir / "week_corrections.json"  # kept off the public site
+	sig = json.dumps(factors(cfg.cal_checks), sort_keys=True)
+	redraw = (drawn_with.read_text() if drawn_with.exists() else "{}") != sig
+	todo = {label: monday} if not week_png.exists() or redraw else {}
+	if redraw:
+		for old in (site / "week").glob("????-W??.png") if (site / "week").exists() else []:
+			y, w = old.stem.split("-W")
+			todo.setdefault(old.stem, date.fromisocalendar(int(y), int(w), 1))
+	for name, first in sorted(todo.items()):
+		last = first + timedelta(days=6)
+		week = _in(passes, first, last)
+		if week:
+			rep = build_report(week, s, first, last)
+			render_weekly(rep, title=s.site_title, label=name, crop=crops.path(rep.top) if rep.top else None,
+				out=site / "week" / f"{name}.png")
+	if todo or redraw:
+		drawn_with.parent.mkdir(parents=True, exist_ok=True)
+		drawn_with.write_text(sig)
 	images = sorted((site / "week").glob("????-W??.png")) if (site / "week").exists() else []
 	if images:
 		_copy_if_changed(images[-1], site / "week" / "latest.png")

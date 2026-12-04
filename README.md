@@ -57,7 +57,8 @@ steady speed shown on a GPS app (25 to 30 mph works best) and enter which way yo
 what you drove and what the camera read. Every check is kept. For each direction, the
 average of "drove ÷ camera read" over the checks switched on corrects every speed the Pi
 shows or judges: the signs, the recent list, the LED, the live view, the picture corners,
-the report and the weekly image, and which snapshots are kept as speeders. The two
+the report and the weekly image. Snapshots are kept as a speeder's if either the raw or the
+corrected speed is over the limit, so a check never causes a picture to be deleted. The two
 directions are separate lanes at different distances from the camera, so each gets its own
 correction. The log keeps the camera's raw readings, so a new check re-corrects every pass
 already logged, and switching a check off undoes it. Nothing on the page deletes a check; a

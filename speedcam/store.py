@@ -281,7 +281,8 @@ def prune_snapshots(data_dir: Path, settings: Settings, now: datetime, factors: 
 		if p is None or not snap:
 			continue
 		age = (now - p.time).days
-		speeder = p.confident and is_speeder(p.mps * factor(p.direction, factors or {}), settings)
+		# raw or corrected: a check can be switched off again, a deleted picture can't come back
+		speeder = p.confident and (is_speeder(p.mps, settings) or is_speeder(p.mps * factor(p.direction, factors or {}), settings))
 		if age <= settings.keep_days or (speeder and age <= settings.keep_speeder_days):
 			continue
 		path = (data_dir / snap).resolve()
