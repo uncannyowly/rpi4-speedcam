@@ -118,3 +118,37 @@ def test_load_secrets(tmp_path):
 	good = tmp_path / "secrets.json"
 	good.write_text(json.dumps({"ha_url": "http://ha:8123", "ha_token": "T"}))
 	assert load_secrets(good) == {"ha_url": "http://ha:8123", "ha_token": "T"}
+
+
+def test_token_whitespace_is_stripped(monkeypatch, tmp_path):
+	captured = {}
+
+	class Resp:
+		def __enter__(self):
+			return self
+
+		def __exit__(self, *a):
+			return False
+
+		def read(self):
+			return json.dumps(STATE).encode()
+
+	def fake_urlopen(req, timeout=None):
+		captured["req"] = req
+		return Resp()
+
+	monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+	HomeAssistant("http://ha:8123", "T\n").state("weather.home")
+	assert captured["req"].get_header("Authorization") == "Bearer T"
+	f = tmp_path / "secrets.json"
+	f.write_text(json.dumps({"ha_url": " http://ha:8123 \n", "ha_token": "T\n"}))
+	assert load_secrets(f) == {"ha_url": "http://ha:8123", "ha_token": "T"}
+
+
+def test_error_detail_never_contains_the_token():
+	def broken(path):
+		raise ValueError("Invalid header value b'Bearer SECRETTOKEN\\n'")  # what http.client says
+	p = WeatherPoller(HomeAssistant("http://ha:8123", "SECRETTOKEN", get=broken), lambda: "weather.home")
+	p.poll_once()
+	assert p.status["state"] == "error"
+	assert "SECRETTOKEN" not in repr(p.status)

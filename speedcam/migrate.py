@@ -130,14 +130,14 @@ def migrate(data_dir: Path, cfg: Config, ha: HomeAssistant | None) -> dict:
 			lat, lon = ha.location()
 			result["location"] = (lat, lon)
 		except Exception as e:  # HA down: daypart waits for the next run
-			result["weather_error"] = describe_error(e)
+			result["weather_error"] = describe_error(e, ha.secret())
 	blank = [datetime.fromisoformat(r["time"]) for r in rows if not r["weather"]]
 	if ha is not None and blank:
 		try:
 			history = ha.history(s.weather_entity, min(blank), max(blank) + timedelta(minutes=1))
 			result["weather"] = fill_weather(rows, history)
 		except Exception as e:
-			result["weather_error"] = describe_error(e)
+			result["weather_error"] = describe_error(e, ha.secret())
 	if lat is not None and lon is not None:
 		result["daypart"] = fill_daypart(rows, lat, lon)
 

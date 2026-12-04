@@ -63,7 +63,9 @@ def load_secrets(path: Path) -> dict:
 		data = json.loads(Path(path).read_text())
 	except (OSError, ValueError):
 		return {}
-	return data if isinstance(data, dict) else {}
+	if not isinstance(data, dict):
+		return {}
+	return {k: v.strip() if isinstance(v, str) else v for k, v in data.items()}  # a pasted token often ends in a newline
 
 
 def _local(iso: str) -> datetime:
@@ -89,23 +91,29 @@ def _reading(state: dict) -> Reading:
 	return Reading(condition, temp, unit, _local(state["last_updated"]))
 
 
-def describe_error(e: Exception) -> str:
+def describe_error(e: Exception, secret: str = "") -> str:
+	"""A short reason for Settings and logs; the token is scrubbed out of anything that quotes it."""
 	if isinstance(e, HTTPError):
 		hint = " (check the token)" if e.code in (401, 403) else ""
 		return f"HTTP {e.code}{hint}"
-	if isinstance(e, URLError):
-		return str(e.reason)
-	return f"{type(e).__name__}: {e}"
+	text = str(e.reason) if isinstance(e, URLError) else f"{type(e).__name__}: {e}"
+	for s in {secret, secret.strip(), repr(secret)[1:-1]} - {""}:
+		text = text.replace(s, "[token]")
+	return text
 
 
 class HomeAssistant:
 	def __init__(self, url: str, token: str, get: Callable[[str], object] | None = None):
-		self.url = url.rstrip("/")
-		self._token = token
+		self.url = url.strip().rstrip("/")
+		self._token = token.strip()
 		self._get = get or self._http_get
 
 	def __repr__(self) -> str:
 		return f"HomeAssistant({self.url!r})"
+
+	def secret(self) -> str:
+		"""The token, only so error text can be scrubbed of it."""
+		return self._token
 
 	def _http_get(self, path: str):
 		req = urllib.request.Request(self.url + path, headers={"Authorization": f"Bearer {self._token}"})
@@ -161,8 +169,9 @@ class WeatherPoller:
 		try:
 			reading = self.ha.state(self._entity())
 		except Exception as e:  # anything from the network or a bad reply; never crash the poller
+			detail = describe_error(e, self.ha.secret())
 			with self._lock:
-				self._status = {"state": "error", "detail": describe_error(e), "checked": now.isoformat(timespec="seconds")}
+				self._status = {"state": "error", "detail": detail, "checked": now.isoformat(timespec="seconds")}
 			return
 		with self._lock:
 			self._reading, self._fetched = reading, now
