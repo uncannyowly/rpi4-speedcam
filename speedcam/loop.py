@@ -86,7 +86,8 @@ class _DetectionWriter(threading.Thread):
 	def run(self) -> None:
 		while (item := self._q.get()) is not None:
 			det, unit = item
-			self.rt.publish("detection", self.rt.store.add(det, unit, self.rt.pass_context(det.time)))
+			row = self.rt.store.add(det, unit, self.rt.pass_context(det.time))
+			self.rt.publish("detection", self.rt.store.shown(row))  # the page sees corrected speeds
 			self.rt.publish("summary", self.rt.store.summary())
 
 	def close(self) -> None:

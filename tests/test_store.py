@@ -324,3 +324,40 @@ def test_prune_survives_a_torn_multibyte_tail(tmp_path):
 	with open(tmp_path / "detections.csv", "ab") as f:
 		f.write("2026-12-03T12:00:05,11.2,mph,5.000,L→R".encode()[:-2])  # the camera was mid-write inside "→"
 	assert prune_snapshots(tmp_path, Settings(), datetime(2026, 12, 4)) == 0
+
+
+def test_signs_and_rows_use_the_correction_and_follow_changes(tmp_path):
+	store = DetectionStore(tmp_path)
+	row = store.add(det(second=0, track_id=0, mps=29 / 2.2369362920544), "mph")  # 29 mph L→R
+	assert store.summary(now=NOW)["today_speeders"] == 1  # over the posted 25
+	store.set_corrections({"L→R": 0.85})
+	s = store.summary(now=NOW)
+	assert s["max_mps"] == pytest.approx(29 * 0.85 / 2.2369362920544, abs=0.001) and s["today_speeders"] == 0
+	assert store.recent(1)[0]["speed"] == "24.6" and store.find(row["snapshot"])["speed"] == "24.6"
+	assert store.shown(row)["speed"] == "24.6"
+	assert row["speed"] == "29.0"  # add() returns what was logged
+	store.set_corrections({"R→L": 0.5})  # the other lane's correction leaves this pass alone
+	assert store.recent(1)[0]["speed"] == "29.0"
+	assert store.summary(now=NOW)["today_speeders"] == 1
+
+
+def test_since_boot_count_uses_the_correction(tmp_path):
+	boot = datetime(2026, 12, 3, 11, 0)
+	store = DetectionStore(tmp_path, boot_time=boot)
+	store.add(det(second=0, track_id=0, mps=2.4), "mph")  # 5.4 mph: just over the 5 mph floor
+	assert store.summary(now=NOW)["since_boot"] == 1
+	store.set_corrections({"L→R": 0.9})  # 4.8 mph: a walker
+	assert store.summary(now=NOW)["since_boot"] == 0
+	assert DetectionStore(tmp_path, boot_time=boot).summary(now=NOW)["since_boot"] == 1  # a fresh store starts uncorrected
+
+
+def test_retention_judges_speeders_by_corrected_speed(tmp_path):
+	from datetime import timedelta
+	from speedcam.store import prune_snapshots
+	now = datetime(2026, 12, 3, 13, 0)
+	d = det(mps=27 / 2.2369363)
+	store = DetectionStore(tmp_path)
+	row = store.add(Detection(now - timedelta(days=40), d.track_id, d.speed, d.label, d.snapshot, d.bbox), "mph")
+	assert prune_snapshots(tmp_path, Settings(), now) == 0  # 27 mph: a speeder, kept a year
+	assert prune_snapshots(tmp_path, Settings(), now, factors={"L→R": 0.9}) == 1  # 24 mph: kept 30 days
+	assert not (tmp_path / row["snapshot"]).exists()

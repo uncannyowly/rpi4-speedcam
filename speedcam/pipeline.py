@@ -7,6 +7,7 @@ from datetime import datetime
 import numpy as np
 
 from .config import Config
+from .correction import factor, factors
 from .motion import MotionDetector
 from .speed import SpeedResult, direction_label, fit_speed, live_speed
 from .tracker import Tracker
@@ -47,6 +48,7 @@ class Pipeline:
 
 	def set_config(self, cfg: Config) -> None:
 		self.cfg = cfg
+		self._factors = factors(cfg.cal_checks)  # live view speeds are corrected; logged passes stay raw
 		if self.detector is not None:
 			s = cfg.settings
 			path_dir = cfg.calibration.unit_vec if cfg.calibration else None
@@ -74,7 +76,7 @@ class Pipeline:
 					if best is None or d < best[0]:
 						self._best[track.id] = (d, main_bgr, track.bbox)
 				r = live_speed(track.samples, cal)
-				mps = r.mps if r else None
+				mps = r.mps * factor(direction_label(r.direction, cal), self._factors) if r else None
 			objects.append(LiveObject(track.id, track.bbox, mps))
 
 		detections = []

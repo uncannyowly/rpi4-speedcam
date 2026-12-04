@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
-from speedcam.config import Config, Settings
+from speedcam.config import CalCheck, Config, Settings
 from speedcam.geometry import Calibration
 from speedcam.overlay import draw_live
 from speedcam.pipeline import LiveObject, Pipeline
@@ -170,3 +170,12 @@ def test_two_cars_close_together_stay_two_passes():
 	for main, small, t_ns in make_frames(cars, 260, lores=(320, 240)):
 		dets += p.process(main, small, t_ns, T0 + timedelta(microseconds=t_ns / 1000)).detections
 	assert len(dets) == 2, [round(d.speed.mps, 2) for d in dets]
+
+
+def test_live_speed_uses_the_correction():
+	# the live view shows corrected speeds; the logged pass keeps the camera's raw reading
+	checks = (CalCheck("2026-12-01", 16.2, 18.0, "km/h", "L→R"),)  # factor 0.9
+	dets, seen = run([Obj(-100, 450, 500)], 190, Config(hotspots=[], calibration=CAL, settings=Settings(), cal_checks=checks))
+	live = [o.mps for o in seen if o.mps is not None]
+	assert live and max(live) == pytest.approx(4.5, rel=0.03)
+	assert len(dets) == 1 and dets[0].speed.mps == pytest.approx(5.0, rel=0.02)

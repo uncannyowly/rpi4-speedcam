@@ -18,6 +18,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from .config import Config, load_config
+from .correction import factors
 from .render import render_report, write_crop
 from .report import Pass, build_report, read_passes
 from .stamp import STAMP_VERSION, stamp_lines
@@ -200,7 +201,7 @@ def run_job(data_dir: Path, config_path: Path, mode: str, today: date | None = N
 			cfg = load_config(config_path)
 			s = cfg.settings
 			if mode == "nightly":
-				prune_snapshots(data_dir, s, datetime.now())
+				prune_snapshots(data_dir, s, datetime.now(), factors(cfg.cal_checks))
 			today = today or date.today()
 			# at 00:15 "today" is 15 minutes old; the nightly pages end on yesterday, a whole day
 			site = build_site(data_dir, cfg, today, today - timedelta(days=1) if mode == "nightly" else today)

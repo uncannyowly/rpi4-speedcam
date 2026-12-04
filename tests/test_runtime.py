@@ -37,3 +37,26 @@ def test_runtime_passes_rules_to_the_store(tmp_path):
 	assert rt.store.summary(now=datetime(2026, 12, 3, 13, 0))["today_speeders"] == 1
 	rt.update_config({"settings": {"speed_limit_mps": 13.4112}})  # 30 mph
 	assert rt.store.summary(now=datetime(2026, 12, 3, 13, 0))["today_speeders"] == 0
+
+
+def test_switching_a_check_updates_the_signs(tmp_path):
+	from datetime import date
+	from tests.test_store import det
+	now = datetime(2026, 12, 3, 13, 0)
+	rt = Runtime(Config(), tmp_path / "config.json", DetectionStore(tmp_path / "data"))
+	rt.store.add(det(second=1, track_id=1, mps=29 / 2.2369363), "mph")  # 29 mph L→R
+	mph = lambda: round(rt.store.summary(now=now)["max_mps"] * 2.2369363, 1)
+	assert mph() == 29.0
+	rt.update_config({"add_cal_check": {"date": date.today().isoformat(), "driven": 25, "measured": 29, "unit": "mph", "direction": "L→R"}})
+	assert mph() == 25.0
+	rt.update_config({"edit_cal_check": {"index": 0, "use": False}})
+	assert mph() == 29.0
+
+
+def test_runtime_starts_with_the_saved_corrections(tmp_path):
+	from tests.test_store import det
+	from speedcam.config import CalCheck
+	store = DetectionStore(tmp_path / "data")
+	store.add(det(second=1, track_id=1, mps=29 / 2.2369363), "mph")
+	rt = Runtime(Config(cal_checks=(CalCheck("2026-12-01", 25.0, 29.0, "mph", "L→R"),)), tmp_path / "config.json", store)
+	assert round(rt.store.summary(now=datetime(2026, 12, 3, 13, 0))["max_mps"] * 2.2369363, 1) == 25.0

@@ -13,7 +13,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 
-from .config import Settings
+from .config import DIRECTIONS, Settings
+from .correction import correct_row, factor
 from .geometry import MPS_TO
 from .rules import is_confident, is_speeder, is_vehicle
 
@@ -42,6 +43,7 @@ class _Pass:
 	lo: float  # slowest half second, m/s
 	hi: float  # fastest half second, m/s
 	confident: bool
+	direction: str  # the correction is per direction, applied when the signs are worked out
 
 
 def _parse(row: dict, lo: float | None = None, hi: float | None = None) -> _Pass | None:
@@ -57,7 +59,7 @@ def _parse(row: dict, lo: float | None = None, hi: float | None = None) -> _Pass
 			hi = float(row["speed_max"]) / k if row.get("speed_max") and k else mps
 	except (KeyError, TypeError, ValueError):
 		return None  # a damaged CSV line doesn't stop the camera
-	return _Pass(t, mps, lo, hi, is_confident(row))
+	return _Pass(t, mps, lo, hi, is_confident(row), row.get("direction") or "")
 
 
 class DetectionStore:
@@ -74,6 +76,7 @@ class DetectionStore:
 		self._lock = threading.Lock()
 		self._recent: deque[dict] = deque(maxlen=RECENT_MAX)
 		self._rules = Settings()
+		self._factors: dict[str, float] = {}  # direction -> speed correction (the Runtime keeps this current)
 		self._reset_tallies()
 		if self.csv_path.exists():
 			with open(self.csv_path, newline="", encoding="utf-8-sig") as f:  # -sig: a spreadsheet save adds a BOM
@@ -186,13 +189,31 @@ class DetectionStore:
 		with self._lock:
 			self._rules = settings
 
+	def set_corrections(self, f: dict[str, float]) -> None:
+		"""Per-direction speed corrections from the calibration checks (see correction.py)."""
+		with self._lock:
+			self._factors = dict(f)
+
+	def _mps(self, p: _Pass) -> float:
+		return p.mps * factor(p.direction, self._factors)
+
+	def _shown(self, row: dict) -> dict:
+		return correct_row(row, self._factors)
+
+	def shown(self, row: dict) -> dict:
+		"""A logged row as the page shows it: a copy with corrected speeds."""
+		with self._lock:
+			return self._shown(row)
+
 	def _reset_tallies(self) -> None:
 		self._days: dict[date, list[_Pass]] = {}  # recent days, for the signs
-		self._boot_mps = array("d")  # speed of every pass logged since the Pi booted
+		self._boot_mps = array("d")  # raw speed of every pass logged since the Pi booted
+		self._boot_dir = array("b")  # and its direction: 1 + index in DIRECTIONS, 0 if unknown
 
 	def _count_since_boot(self, p: _Pass) -> None:
 		if p.time >= self.boot_time:
 			self._boot_mps.append(p.mps)
+			self._boot_dir.append(DIRECTIONS.index(p.direction) + 1 if p.direction in DIRECTIONS else 0)
 
 	def summary(self, now: datetime | None = None) -> dict:
 		"""Today's average, slowest and top speed (m/s) over confident vehicles, today's speeders,
@@ -204,15 +225,17 @@ class DetectionStore:
 			s = self._rules
 			for d in [d for d in self._days if (now.date() - d).days > 1]:
 				del self._days[d]  # keep memory flat; yesterday stays in case the clock steps back
-			vehicles = [p for p in self._days.get(now.date(), []) if is_vehicle(p.mps, s)]
-			confident = [p for p in vehicles if p.confident]
-			speeders = sum(1 for p in confident if is_speeder(p.mps, s))
-			since_boot = sum(1 for m in self._boot_mps if m >= s.report_floor_mps)
+			today = [(p, self._mps(p)) for p in self._days.get(now.date(), [])]  # corrected speeds
+			vehicles = [(p, m) for p, m in today if is_vehicle(m, s)]
+			confident = [m for p, m in vehicles if p.confident]
+			speeders = sum(1 for m in confident if is_speeder(m, s))
+			ks = (1.0,) + tuple(factor(d, self._factors) for d in DIRECTIONS)
+			since_boot = sum(1 for m, d in zip(self._boot_mps, self._boot_dir) if m * ks[d] >= s.report_floor_mps)
 			return {
 				"count": len(confident),
-				"avg_mps": r(sum(p.mps for p in confident) / len(confident)) if confident else None,
-				"min_mps": r(min((p.mps for p in confident), default=None)),  # the slowest and fastest cars, not a glitchy half second
-				"max_mps": r(max((p.mps for p in confident), default=None)),
+				"avg_mps": r(sum(confident) / len(confident)) if confident else None,
+				"min_mps": r(min(confident, default=None)),  # the slowest and fastest cars, not a glitchy half second
+				"max_mps": r(max(confident, default=None)),
 				"today_vehicles": len(vehicles),
 				"today_speeders": speeders,
 				"today_over_pct": 100 * speeders / len(confident) if confident else None,  # unrounded: the page rounds once
@@ -228,14 +251,15 @@ class DetectionStore:
 	def find(self, snapshot: str) -> dict | None:
 		"""The logged row for a snapshot among the recent passes (the ones the page lists)."""
 		with self._lock:
-			return next((r for r in reversed(self._recent) if r.get("snapshot") == snapshot), None)
+			row = next((r for r in reversed(self._recent) if r.get("snapshot") == snapshot), None)
+			return None if row is None else self._shown(row)
 
 	def recent(self, n: int = 20) -> list[dict]:
 		with self._lock:
-			return self._visible()[::-1][:n]
+			return [self._shown(r) for r in self._visible()[::-1][:n]]
 
 
-def prune_snapshots(data_dir: Path, settings: Settings, now: datetime) -> int:
+def prune_snapshots(data_dir: Path, settings: Settings, now: datetime, factors: dict[str, float] | None = None) -> int:
 	"""Delete snapshot files past their age: speeders' after keep_speeder_days, everyone else's
 	after keep_days. Reads the log without changing it, so the publish process can run this
 	while the camera keeps appending. Returns how many files were deleted."""
@@ -257,7 +281,7 @@ def prune_snapshots(data_dir: Path, settings: Settings, now: datetime) -> int:
 		if p is None or not snap:
 			continue
 		age = (now - p.time).days
-		speeder = p.confident and is_speeder(p.mps, settings)
+		speeder = p.confident and is_speeder(p.mps * factor(p.direction, factors or {}), settings)
 		if age <= settings.keep_days or (speeder and age <= settings.keep_speeder_days):
 			continue
 		path = (data_dir / snap).resolve()

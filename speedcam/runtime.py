@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import Config, apply_update, save_config
+from .correction import factors
 from .store import DetectionStore
 from .sun import daypart
 from .weather import WEATHER_LABELS
@@ -20,6 +21,7 @@ class Runtime:
 		self.weather = weather  # WeatherPoller, or None when Home Assistant isn't set up
 		self.jobs = None  # Jobs (the report's publish process), set by __main__
 		self.store.set_rules(cfg.settings)
+		self.store.set_corrections(factors(cfg.cal_checks))
 		self.status = {"fps": 0.0, "objects": 0, "dropped": 0}
 		self._lock = threading.Lock()
 		self._frame = threading.Condition()
@@ -38,6 +40,7 @@ class Runtime:
 			save_config(new, self.config_path)
 			self.cfg = new
 			self.store.set_rules(new.settings)
+			self.store.set_corrections(factors(new.cal_checks))
 			self._version += 1
 			return new
 
