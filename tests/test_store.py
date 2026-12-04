@@ -73,13 +73,32 @@ def test_recent_newest_first_and_survives_restart(tmp_path):
 	assert DetectionStore(tmp_path).recent(2) == rows[::-1][:2]
 
 
-def test_retention_keeps_newest(tmp_path):
-	store = DetectionStore(tmp_path, keep=3)
-	rows = [store.add(det(second=s, track_id=s), "mph") for s in range(5)]
-	snaps = sorted(p.relative_to(tmp_path).as_posix() for p in (tmp_path / "snaps").rglob("*.jpg"))
-	assert snaps == sorted(r["snapshot"] for r in rows[2:])
+def test_prune_by_age(tmp_path):
+	from datetime import timedelta
+	from speedcam.store import prune_snapshots
+	mph = 1 / 2.2369363
+	now = datetime(2026, 12, 3, 13, 0)
+
+	def at(t, speed, track_id, low=False):
+		d = det(track_id=track_id, mps=speed * mph, low=low)
+		return Detection(t, d.track_id, d.speed, d.label, d.snapshot, d.bbox)
+
+	store = DetectionStore(tmp_path)
+	old = now - timedelta(days=40)
+	rows = [
+		store.add(at(old, 11, 1), "mph"),  # slow, 40 days: goes
+		store.add(at(old + timedelta(minutes=1), 30, 2), "mph"),  # speeder, 40 days: stays
+		store.add(at(old + timedelta(minutes=2), 40, 3, low=True), "mph"),  # wobbly reading: not a speeder, goes
+		store.add(at(now - timedelta(days=400), 30, 4), "mph"),  # speeder past a year: goes
+		store.add(at(now - timedelta(days=1), 11, 5), "mph"),  # yesterday: stays
+	]
+	assert prune_snapshots(tmp_path, Settings(), now) == 3
+	left = sorted(p.relative_to(tmp_path).as_posix() for p in (tmp_path / "snaps").rglob("*.jpg"))
+	assert left == sorted([rows[1]["snapshot"], rows[4]["snapshot"]])
+	assert not (tmp_path / rows[3]["snapshot"]).parent.exists()  # its emptied day folder is gone
 	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
-		assert len(list(csv.DictReader(f))) == 5
+		assert len(list(csv.DictReader(f))) == 5  # the log itself is kept forever
+	assert prune_snapshots(tmp_path, Settings(), now) == 0
 
 
 def test_clear_removes_log_and_snapshots(tmp_path):

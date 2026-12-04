@@ -1,4 +1,5 @@
-"""Detection log (CSV) and snapshot files with a retention cap."""
+"""Detection log (CSV) and snapshot files. Snapshots are kept by age (prune_snapshots); the log
+itself is kept forever."""
 from __future__ import annotations
 
 import csv
@@ -61,9 +62,8 @@ def _parse(row: dict, lo: float | None = None, hi: float | None = None) -> _Pass
 
 
 class DetectionStore:
-	def __init__(self, data_dir: Path, keep: int = 5000, boot_time: datetime | None = None):
+	def __init__(self, data_dir: Path, boot_time: datetime | None = None):
 		self.data_dir = Path(data_dir)
-		self.keep = keep
 		self.boot_time = boot_time or system_boot_time()
 		self.csv_path = self.data_dir / "detections.csv"
 		(self.data_dir / "snaps").mkdir(parents=True, exist_ok=True)
@@ -86,7 +86,6 @@ class DetectionStore:
 				if last_day is not None and (last_day - p.time.date()).days <= 1:
 					self._days.setdefault(p.time.date(), []).append(p)  # the signs only need today
 				self._count_since_boot(p)
-		self._snaps = sorted(p.relative_to(self.data_dir).as_posix() for p in (self.data_dir / "snaps").rglob("*.jpg"))
 
 	def _rewrite(self, rows: list[dict]) -> None:
 		tmp = self.csv_path.with_name(self.csv_path.name + ".tmp")
@@ -133,12 +132,6 @@ class DetectionStore:
 			if p is not None:
 				self._days.setdefault(p.time.date(), []).append(p)
 				self._count_since_boot(p)
-			self._snaps.append(snap)
-			while len(self._snaps) > self.keep:
-				old = self.data_dir / self._snaps.pop(0)
-				old.unlink(missing_ok=True)
-				if old.parent != self.data_dir / "snaps" and not any(old.parent.iterdir()):
-					old.parent.rmdir()
 		return row
 
 	def clear(self) -> int:
@@ -153,7 +146,6 @@ class DetectionStore:
 			shutil.rmtree(snaps, ignore_errors=True)
 			snaps.mkdir(parents=True, exist_ok=True)
 			self._recent.clear()
-			self._snaps.clear()
 			self._reset_tallies()
 			return count
 
@@ -204,3 +196,35 @@ class DetectionStore:
 	def recent(self, n: int = 20) -> list[dict]:
 		with self._lock:
 			return list(self._recent)[::-1][:n]
+
+
+def prune_snapshots(data_dir: Path, settings: Settings, now: datetime) -> int:
+	"""Delete snapshot files past their age: speeders' after keep_speeder_days, everyone else's
+	after keep_days. Reads the log without changing it, so the publish process can run this
+	while the camera keeps appending. Returns how many files were deleted."""
+	data_dir = Path(data_dir)
+	csv_path = data_dir / "detections.csv"
+	if not csv_path.exists():
+		return 0
+	with open(csv_path, newline="", encoding="utf-8") as f:
+		rows = list(csv.DictReader(f))
+	snaps_root = (data_dir / "snaps").resolve()
+	deleted = 0
+	for row in rows:
+		p = _parse(row)
+		snap = row.get("snapshot") or ""
+		if p is None or not snap:
+			continue
+		age = (now - p.time).days
+		speeder = p.confident and is_speeder(p.mps, settings)
+		if age <= settings.keep_days or (speeder and age <= settings.keep_speeder_days):
+			continue
+		path = (data_dir / snap).resolve()
+		if snaps_root not in path.parents or not path.is_file():
+			continue  # only ever delete inside snaps/
+		path.unlink()
+		deleted += 1
+		folder = path.parent
+		if folder != snaps_root and not any(folder.iterdir()):
+			folder.rmdir()
+	return deleted
