@@ -48,7 +48,7 @@ DOC_RELS = (HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/pack
 def message(limit: int, unit: str) -> str:
 	"""Blocks split by a blank line become paragraphs; a single line break stays inside one."""
 	return (f"Friendly reminder: the speed limit is {limit} {unit} in residential neighborhoods.\n\n"
-		"There are children with special needs in this area.\nThanks!")
+		"There are children with special needs in this area.\nPlease do the right thing. Thanks!")
 
 
 def file_name(p: Pass) -> str:

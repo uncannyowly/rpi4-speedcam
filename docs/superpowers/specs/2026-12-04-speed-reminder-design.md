@@ -63,3 +63,4 @@ look (follow the existing row style; no em dashes).
   "There are children with special needs in this area." with "Thanks!" on the next line.
 - **Button from 5 over:** only passes at the limit plus 5 or more (30 mph and up, the same line as
   the report's "under 30" share) get Print reminder; the +N diamond still marks anything over 25.
+- **Closing line:** "Thanks!" became "Please do the right thing. Thanks!" (Seth).

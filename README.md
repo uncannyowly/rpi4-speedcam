@@ -21,7 +21,8 @@ A pass 5 or more over the limit (30 mph and up) also gets a **Print reminder** l
 file to print and hand to the driver: a SPEED LIMIT sign (the limit from Settings), the
 car's picture cropped around it with the same corner numbers, and "Friendly reminder: the
 speed limit is 25 mph in residential neighborhoods." followed, after a blank line, by "There
-are children with special needs in this area." and "Thanks!" on the next line. The file is made when you click and isn't saved on the Pi; edit it
+are children with special needs in this area." and "Please do the right thing. Thanks!" on
+the next line. The file is made when you click and isn't saved on the Pi; edit it
 in Word before printing if you like. Only passes still in the recent list have the link.
 
 The header's LED readout shows today's average speed. When a car passes it shows that

@@ -22,7 +22,7 @@ PKG = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 CT = "{http://schemas.openxmlformats.org/package/2006/content-types}"
 
 MESSAGE = ("Friendly reminder: the speed limit is 25 mph in residential neighborhoods.\n\n"
-	"There are children with special needs in this area.\nThanks!")
+	"There are children with special needs in this area.\nPlease do the right thing. Thanks!")
 
 
 def passed(bbox=(500, 400, 80, 60)):
