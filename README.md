@@ -25,12 +25,16 @@ low-confidence passes are left out of every speed.
 ## Speeder report
 
 The **Report** button opens the report for the last 7 days (or 30 days, this month,
-last month, or any dates): vehicles, the share over the posted limit (25 mph), the speed
-85% of drivers stay at or under, the top speed, speeders by hour of day, by dawn / day /
-dusk / night, weekdays vs weekends, by direction and by weather, day by day, and the 6
-fastest passes with a cropped picture of the car. **Print / Save as PDF** gives a clean
-black-on-white copy. A pass counts as speeding when its speed, rounded as shown, is
-above the limit (25.3 is not, 25.6 is "+1").
+last month, or any dates): vehicles, the share in **Speederland** and in **Creepersville**,
+the speed 85% of drivers stay at or under, the top speed, Speederland by hour of day, by
+dawn / day / dusk / night, weekdays vs weekends, by direction and by weather, day by day,
+and the 6 fastest passes with a cropped picture of the car. **Print / Save as PDF** gives
+a clean black-on-white copy.
+
+The report judges each pass against the posted limit plus a 3 mph buffer (Settings):
+28 mph or under is Creepersville, anything faster is Speederland, using the speed as
+shown (rounded to a whole number). The live page and its signs, the "+N" diamonds and
+the "% over 25 today" tab use the posted 25 mph limit itself.
 
 The same report is published for the neighbors at **https://uncannyowly.com/speeders/**
 (later goldeneaglespeedcam.com): the last 7 days, the last 30 days and every month, with

@@ -37,7 +37,8 @@ def test_public_report_has_no_script_and_is_noindex():
 
 def test_headline_numbers():
 	h = html()
-	for s in ("7 vehicles", "50% over 25", "85% of drivers went 36 mph or slower",
+	for s in ("7 vehicles", "33% in Speederland (over 28 mph)", "67% in Creepersville (28 mph or under)",
+			"85% of drivers went 36 mph or slower",
 			"1 slower than 5 mph left out (people walking, cars parking)",
 			"1 low-confidence pass left out of the speed figures",
 			"peaked at 36", "Measured by a home camera, not an official speed check."):
@@ -106,7 +107,7 @@ def test_write_crop(tmp_path):
 def test_percent_is_rounded_once():
 	# 5 speeders out of 11 is 45.45%: rounding to 45.5 first and then again would print 46%
 	passes = [p(9, i, 30) for i in range(5)] + [p(10, i, 20) for i in range(6)]
-	assert "45% over 25" in html(rep(passes))
+	assert "45% in Speederland" in html(rep(passes))
 
 
 def test_huge_box_gets_no_picture(tmp_path):

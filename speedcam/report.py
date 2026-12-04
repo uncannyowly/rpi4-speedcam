@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .config import Settings
 from .geometry import MPS_TO
-from .rules import is_excessive, is_speeder, is_vehicle
+from .rules import in_speederland, is_excessive, is_vehicle
 from .weather import WEATHER_GROUPS, condition_group
 
 DAYPARTS = ["dawn", "day", "dusk", "night"]
@@ -91,12 +91,12 @@ def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[s
 class Bucket:
 	vehicles: int = 0  # passes at or above the floor, any confidence
 	confident: int = 0  # of those, confident readings
-	speeders: int = 0  # confident readings over the limit
+	speeders: int = 0  # confident readings in Speederland (over the limit plus the buffer)
 	sum_mps: float = 0.0  # over confident readings
 
 	@property
 	def pct(self) -> float | None:
-		"""Share of confident readings that were speeding, in percent, unrounded (the page rounds once)."""
+		"""Share of confident readings in Speederland, in percent, unrounded (the page rounds once)."""
 		return 100 * self.speeders / self.confident if self.confident else None
 
 	@property
@@ -108,7 +108,7 @@ class Bucket:
 		if p.confident:
 			self.confident += 1
 			self.sum_mps += p.mps
-			if is_speeder(p.mps, s):
+			if in_speederland(p.mps, s):
 				self.speeders += 1
 
 

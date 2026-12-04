@@ -32,14 +32,14 @@ def counts(b):
 
 def test_report_numbers():
 	rep = build_report(fixture(), Settings(), date(2026, 11, 30), date(2026, 12, 2))
-	assert counts(rep.total) == (7, 6, 3)
-	assert rep.total.pct == 50.0
+	assert counts(rep.total) == (7, 6, 2)  # Speederland is over 28 (25 + 3 mph buffer): 30 and 36
+	assert rep.total.pct == pytest.approx(100 * 2 / 6)
 	assert (rep.left_out_slow, rep.low_confidence, rep.excessive) == (1, 1, 1)
 	assert rep.p85_mps == pytest.approx(36 * MPH)
 	assert rep.total.avg_mps / MPH == pytest.approx(26.82, abs=0.01)
 	assert rep.top.mps == pytest.approx(36 * MPH)
 	assert [round(x.mps / MPH, 1) for x in rep.worst] == [36, 30, 25.6, 25.3, 24, 20]
-	assert counts(rep.by_hour[17]) == (2, 2, 2)
+	assert counts(rep.by_hour[17]) == (2, 2, 1)  # 25.6 is over the limit but inside the buffer
 	assert counts(rep.by_hour[12]) == (1, 0, 0)
 	assert counts(rep.by_hour[7]) == (0, 0, 0)  # the 3 mph walker counts for nothing
 	assert rep.weekend.confident == 0 and rep.weekend.pct is None

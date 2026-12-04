@@ -304,3 +304,13 @@ Seth's answer: **Claude sets up mrbubbles.** Order:
 - The goldeneaglespeedcam.com proxy (Seth, later). The site needs no changes for it.
 - Creating the non-admin HA user and token (or letting Claude do it).
 - The first calibration check drive.
+
+## Changes after rollout (2026-12-04, Seth)
+
+- **Clear list instead of Clear all:** the button only empties the recent-passes list
+  (`data/list_cleared_at`); nothing in the app deletes the log or snapshots any more. The
+  old behavior wiped the overnight passes.
+- **Report buffer:** the report judges passes against the posted limit plus a 3 mph buffer
+  (setting `speed_buffer_mps`): 28 mph or under is **Creepersville**, above it is
+  **Speederland**. The live page keeps the posted limit; snapshot retention still treats
+  anything over the posted limit as a speeder (it keeps more, which is the safe side).

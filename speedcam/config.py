@@ -19,6 +19,7 @@ SETTING_LIMITS = {
 	"fps": (int, 5, 80),
 	"stream_fps": (int, 1, 30),
 	"speed_limit_mps": (float, 1.0, 60.0),
+	"speed_buffer_mps": (float, 0.0, 10.0),
 	"report_floor_mps": (float, 0.0, 20.0),
 	"keep_days": (int, 7, 3650),  # floors: a typo can't let tonight's cleanup delete months of snapshots
 	"keep_speeder_days": (int, 30, 3650),
@@ -43,6 +44,7 @@ class Settings:
 	fps: int = 30  # measured: 60 held only while the Pi was not throttling; raise it in Settings with good power
 	stream_fps: int = 15  # live view rate, separate from the camera rate (can't exceed it)
 	speed_limit_mps: float = 11.176  # 25 mph, the posted limit
+	speed_buffer_mps: float = 1.34112  # 3 mph: the report's Speederland starts above limit + buffer (28)
 	report_floor_mps: float = 2.2352  # 5 mph: slower passes are people walking or cars parking
 	keep_days: int = 30  # snapshots
 	keep_speeder_days: int = 365  # snapshots of speeders

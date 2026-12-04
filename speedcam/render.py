@@ -16,7 +16,7 @@ from PIL import Image
 from .config import CalCheck
 from .geometry import FT_TO_M, Calibration
 from .report import Bucket, Pass, Report
-from .rules import display_speed, limit, over_by
+from .rules import display_speed, limit, over_by, speederland_line
 from .weather import WEATHER_LABELS
 
 DISCLAIMER = "Measured by a home camera, not an official speed check."
@@ -82,7 +82,7 @@ def _bars(groups: list[tuple[str, str, Bucket]], width: int, height: int, label_
 		w = min(step - 2 * gap, 56)  # a few days of data shouldn't draw slabs
 		x = i * step + (step - w) / 2
 		vh, sh = b.vehicles * scale, b.speeders * scale
-		tip_text = f"{tip}: {_plural(b.vehicles, 'vehicle', 'vehicles')}, {b.speeders} speeding"
+		tip_text = f"{tip}: {_plural(b.vehicles, 'vehicle', 'vehicles')}, {b.speeders} in Speederland"
 		out.append(f'<g class="bar"><title>{esc(tip_text)}</title>'
 			f'<rect class="veh" x="{x:.1f}" y="{height - pad_b - vh:.1f}" width="{w:.1f}" height="{vh:.1f}"/>'
 			f'<rect class="spd" x="{x:.1f}" y="{height - pad_b - sh:.1f}" width="{w:.1f}" height="{sh:.1f}"/></g>')
@@ -139,7 +139,7 @@ def _table(rows: list[tuple[str, Bucket]], sp: Callable[[float | None], str], un
 		f"<tr><th>{esc(label)}</th><td>{b.vehicles}</td>"
 		f"<td>{_pct(b.pct)} <small>({b.speeders} of {b.confident})</small></td><td>{sp(b.avg_mps)} {esc(unit)}</td></tr>"
 		for label, b in rows)
-	return ('<table class="r-table"><thead><tr><th></th><th>Vehicles</th><th>Speeding</th><th>Average</th></tr></thead>'
+	return ('<table class="r-table"><thead><tr><th></th><th>Vehicles</th><th>Speederland</th><th>Average</th></tr></thead>'
 		f"<tbody>{body}</tbody></table>")
 
 
@@ -149,11 +149,12 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	if public and toolbar_html:
 		raise ValueError("the public page has no toolbar")
 	s = rep.settings
-	unit, lim = s.unit, limit(s)
+	unit, lim, line = s.unit, limit(s), speederland_line(s)
 	floor = display_speed(s.report_floor_mps, unit)
 	sp = lambda mps: "--" if mps is None else str(display_speed(mps, unit))
 	t = rep.total
 	excessive_pct = 100 * rep.excessive / t.confident if t.confident else None
+	creepers_pct = 100 - t.pct if t.pct is not None else None
 	p85 = sp(rep.p85_mps)
 
 	out = ["<!doctype html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
@@ -168,7 +169,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 		f'<div class="guide"><span class="guide-title">{esc(title.upper())}</span><small>Speeds on our street</small></div>'
 		f'<div class="r-range"><div class="limit-sign" role="img" aria-label="Speed limit {lim}">'
 		f'<span>SPEED</span><span>LIMIT</span><b>{lim}</b></div>'
-		f'<div class="r-dates"><b>{esc(_range(rep.start, rep.end))}</b><span>Posted limit {lim} {esc(unit)}</span></div></div>'
+		f'<div class="r-dates"><b>{esc(_range(rep.start, rep.end))}</b><span>Posted limit {lim} {esc(unit)}, Speederland over {line}</span></div></div>'
 		+ (f'<nav class="r-nav">{links}</nav>' if links else "") + "</header>")
 	out.append('<div class="lane"></div>')
 	if toolbar_html:
@@ -180,11 +181,13 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	if t.vehicles == 0:
 		out.append('<p class="summary">No passes in this range yet.</p>')
 	else:
-		out.append(f'<p class="summary">{_plural(t.vehicles, "vehicle", "vehicles")}. {_pct(t.pct)} over {lim}. '
+		out.append(f'<p class="summary">{_plural(t.vehicles, "vehicle", "vehicles")}. '
+			f"{_pct(t.pct)} in Speederland (over {line} {esc(unit)}). {_pct(creepers_pct)} in Creepersville ({line} {esc(unit)} or under). "
 			f"85% of drivers went {p85} {esc(unit)} or slower.</p>")
 	tiles = [
-		("led", f"OVER {lim}", _pct(t.pct), ""),
+		("led", "SPEEDERLAND", _pct(t.pct), f"over {line} {unit}"),
 		("led", "85% DROVE AT OR UNDER", p85, unit),
+		("", "CREEPERSVILLE", _pct(creepers_pct), f"{line} {unit} or under"),
 		("", "VEHICLES", str(t.vehicles), ""),
 		("", f"{lim + 10}+ {unit.upper()}", _pct(excessive_pct), ""),
 		("", "AVERAGE", sp(t.avg_mps), unit),
@@ -211,7 +214,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	part_rows = [(k.capitalize(), b) for k, b in rep.by_daypart.items() if k != "unknown" or b.vehicles]
 	out.append('<section><h2 class="sign-h">When</h2>'
 		f'<figure class="chart-fig">{svg_hours(rep.by_hour)}<figcaption><span class="key veh"></span>vehicles '
-		'<span class="key spd"></span>speeding, by hour of day</figcaption></figure>'
+		'<span class="key spd"></span>in Speederland, by hour of day</figcaption></figure>'
 		+ _table(part_rows + [("Weekdays", rep.weekday), ("Weekends", rep.weekend)], sp, unit) + "</section>")
 
 	# which way
@@ -228,7 +231,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	if rep.end > rep.start:
 		out.append('<section><h2 class="sign-h">Day by day</h2>'
 			f'<figure class="chart-fig">{svg_days(rep.by_day)}<figcaption><span class="key veh"></span>vehicles '
-			'<span class="key spd"></span>speeding, per day</figcaption></figure></section>')
+			'<span class="key spd"></span>in Speederland, per day</figcaption></figure></section>')
 
 	# fastest passes
 	out.append('<section><h2 class="sign-h">Fastest passes</h2>')
@@ -264,6 +267,9 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 		"timing it with the camera's own clock many times a second. The speed is the steadiest straight-line fit of "
 		"distance against time. Readings that don't fit cleanly are marked low confidence and left out of the speed "
 		f"figures, and anything slower than {floor} {esc(unit)} (people walking, cars parking) isn't counted.</p>"
+		f"<p>Each pass is judged against the posted {lim} {esc(unit)} limit plus a "
+		f"{display_speed(s.speed_buffer_mps, unit)} {esc(unit)} buffer: {line} {esc(unit)} or under is Creepersville, "
+		f"anything faster is Speederland.</p>"
 		f"<p>{esc(check)}</p><p><b>{esc(DISCLAIMER)}</b></p></section>")
 
 	if archive:

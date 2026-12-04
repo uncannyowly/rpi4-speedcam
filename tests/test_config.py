@@ -203,3 +203,10 @@ def test_retention_has_safe_minimums():
 		_settings(keep_days=60, keep_speeder_days=40)
 	s = _settings(keep_days=7, keep_speeder_days=30)
 	assert (s.keep_days, s.keep_speeder_days) == (7, 30)
+
+
+def test_speed_buffer_setting():
+	assert config_to_json(Config())["settings"]["speed_buffer_mps"] == 1.34112  # 3 mph
+	assert _settings(speed_buffer_mps=2.2352).speed_buffer_mps == 2.2352
+	with pytest.raises(ValueError):
+		_settings(speed_buffer_mps=-1)

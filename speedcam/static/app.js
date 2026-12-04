@@ -135,6 +135,7 @@ function fillSettings() {
 	$("set-sens-val").textContent = s.sensitivity;
 	$("set-minspeed").value = round1(s.min_log_speed_mps * k);
 	$("set-limit").value = Math.round(s.speed_limit_mps * k);
+	$("set-buffer").value = Math.round(s.speed_buffer_mps * k);
 	$("set-floor").value = round1(s.report_floor_mps * k);
 	$("set-title").value = s.site_title;
 	$("set-keep").value = s.keep_days;
@@ -151,6 +152,7 @@ $("set-unit").onchange = () => {
 	const unit = $("set-unit").value, k = TO_UNIT[unit] / TO_UNIT[shownUnit];
 	$("set-minspeed").value = round1(Number($("set-minspeed").value) * k);
 	$("set-limit").value = Math.round(Number($("set-limit").value) * k);
+	$("set-buffer").value = Math.round(Number($("set-buffer").value) * k);
 	$("set-floor").value = round1(Number($("set-floor").value) * k);
 	shownUnit = unit;
 	setUnitLabels(unit);
@@ -169,6 +171,7 @@ $("settings-form").onsubmit = async (e) => {
 		sensitivity: Number($("set-sens").value),
 		min_log_speed_mps: Number($("set-minspeed").value) / k,
 		speed_limit_mps: Number($("set-limit").value) / k,
+		speed_buffer_mps: Number($("set-buffer").value) / k,
 		report_floor_mps: Number($("set-floor").value) / k,
 		site_title: $("set-title").value,
 		keep_days: Number($("set-keep").value),

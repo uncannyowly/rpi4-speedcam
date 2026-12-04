@@ -17,3 +17,12 @@ def test_speeder_rules_at_default_limit():
 	assert over_by(25.6 * MPH, s) == 1
 	assert is_excessive(35.0 * MPH, s) and not is_excessive(34.4 * MPH, s)
 	assert not is_vehicle(4.9 * MPH, s) and is_vehicle(5.1 * MPH, s)
+
+
+def test_speederland_line_has_a_buffer():
+	from speedcam.rules import in_speederland, speederland_line
+	s = Settings()
+	assert speederland_line(s) == 28  # posted 25 plus a 3 mph buffer
+	assert not in_speederland(28.4 * MPH, s) and in_speederland(28.6 * MPH, s)
+	assert not in_speederland(25.6 * MPH, s)  # over the posted limit, still Creepersville
+	assert speederland_line(Settings(speed_buffer_mps=0.0)) == 25
