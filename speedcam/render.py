@@ -1,0 +1,267 @@
+"""The speeder report as HTML (one renderer for the Pi's printable page and the public site),
+its inline SVG charts, and the cropped pictures of the fastest passes.
+
+The public page has no scripts at all, and every bit of text goes through html.escape.
+"""
+from __future__ import annotations
+
+import html
+import math
+from collections.abc import Callable, Sequence
+from datetime import date, datetime
+from pathlib import Path
+
+from PIL import Image
+
+from .config import CalCheck
+from .geometry import FT_TO_M, Calibration
+from .report import Bucket, Pass, Report
+from .rules import display_speed, limit, over_by
+from .weather import WEATHER_LABELS
+
+DISCLAIMER = "Measured by a home camera, not an official speed check."
+DIRECTIONS = {"L→R": "Left to right", "R→L": "Right to left"}
+
+
+def esc(s) -> str:
+	return html.escape(str(s), quote=True)
+
+
+def _half_up(x: float) -> int:
+	return math.floor(x + 0.5)
+
+
+def _pct(v: float | None) -> str:
+	return "--" if v is None else f"{_half_up(v)}%"
+
+
+def _plural(n: int, one: str, many: str) -> str:
+	return f"{n} {one if n == 1 else many}"
+
+
+def _day(d: date) -> str:
+	return f"{d:%b} {d.day}, {d.year}"
+
+
+def _range(a: date, b: date) -> str:
+	if a == b:
+		return _day(a)
+	if a.year == b.year:
+		return f"{a:%b} {a.day} to {b:%b} {b.day}, {b.year}"
+	return f"{_day(a)} to {_day(b)}"
+
+
+def _when(t: datetime) -> str:
+	return f"{t:%a} {t:%b} {t.day}, {t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
+
+
+def _hour(h: int) -> str:
+	return f"{h % 12 or 12}{'a' if h < 12 else 'p'}"
+
+
+def _conditions(p: Pass) -> str:
+	parts = [p.daypart] if p.daypart else []
+	if WEATHER_LABELS.get(p.weather):
+		parts.append(WEATHER_LABELS[p.weather])
+	if p.temp is not None:
+		parts.append(f"{_half_up(p.temp)}{p.temp_unit}")
+	return ", ".join(parts)
+
+
+def _bars(groups: list[tuple[str, str, Bucket]], width: int, height: int, label_every: int, aria: str) -> str:
+	"""Vehicle bars with the speeding part in yellow at the bottom. groups: (axis label, tooltip label, bucket)."""
+	pad_b, pad_t = 24, 8
+	n = max(len(groups), 1)
+	step = width / n
+	gap = min(3.0, step * 0.15)
+	peak = max((b.vehicles for _, _, b in groups), default=0) or 1
+	scale = (height - pad_b - pad_t) / peak
+	out = [f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{esc(aria)}" xmlns="http://www.w3.org/2000/svg">',
+		f'<line class="base" x1="0" y1="{height - pad_b}" x2="{width}" y2="{height - pad_b}"/>']
+	for i, (axis, tip, b) in enumerate(groups):
+		w = min(step - 2 * gap, 56)  # a few days of data shouldn't draw slabs
+		x = i * step + (step - w) / 2
+		vh, sh = b.vehicles * scale, b.speeders * scale
+		tip_text = f"{tip}: {_plural(b.vehicles, 'vehicle', 'vehicles')}, {b.speeders} speeding"
+		out.append(f'<g class="bar"><title>{esc(tip_text)}</title>'
+			f'<rect class="veh" x="{x:.1f}" y="{height - pad_b - vh:.1f}" width="{w:.1f}" height="{vh:.1f}"/>'
+			f'<rect class="spd" x="{x:.1f}" y="{height - pad_b - sh:.1f}" width="{w:.1f}" height="{sh:.1f}"/></g>')
+		if axis and i % label_every == 0:
+			out.append(f'<text class="axis" x="{x + w / 2:.1f}" y="{height - 7}" text-anchor="middle">{esc(axis)}</text>')
+	out.append("</svg>")
+	return "".join(out)
+
+
+def svg_hours(by_hour: list[Bucket]) -> str:
+	return _bars([(_hour(h), _hour(h), b) for h, b in enumerate(by_hour)], 720, 200, 3, "Vehicles and speeders by hour of day")
+
+
+def svg_days(by_day: list[tuple[date, Bucket]]) -> str:
+	every = 1 if len(by_day) <= 10 else 7
+	groups = [(f"{d:%b} {d.day}", f"{d:%a} {d:%b} {d.day}", b) for d, b in by_day]
+	return _bars(groups, 720, 200, every, "Vehicles and speeders by day")
+
+
+def crop_box(bbox, size=(1280, 960), min_w=480, aspect=16 / 9, margin=0.5) -> tuple[int, int, int, int]:
+	"""A 16:9 frame around the car: never the whole street, never smaller than min_w."""
+	x, y, bw, bh = bbox
+	W, H = size
+	w = max(min_w, round(bw * (1 + 2 * margin)), round(bh * (1 + 2 * margin) * aspect))
+	w = min(w, W)
+	h = round(w / aspect)
+	if h > H:
+		h, w = H, round(H * aspect)
+	cx, cy = x + bw // 2, y + bh // 2
+	return min(max(cx - w // 2, 0), W - w), min(max(cy - h // 2, 0), H - h), w, h
+
+
+def write_crop(snapshot: Path, bbox, out: Path, width: int = 640) -> bool:
+	try:
+		with Image.open(snapshot) as im:
+			im = im.convert("RGB")
+			x, y, w, h = crop_box(bbox, im.size)
+			crop = im.crop((x, y, x + w, y + h)).resize((width, round(width * h / w)), Image.LANCZOS)
+		Path(out).parent.mkdir(parents=True, exist_ok=True)
+		crop.save(out, "JPEG", quality=82)
+		return True
+	except (OSError, ValueError):
+		return False
+
+
+def _table(rows: list[tuple[str, Bucket]], sp: Callable[[float | None], str], unit: str) -> str:
+	body = "".join(
+		f"<tr><th>{esc(label)}</th><td>{b.vehicles}</td>"
+		f"<td>{_pct(b.pct)} <small>({b.speeders} of {b.confident})</small></td><td>{sp(b.avg_mps)} {esc(unit)}</td></tr>"
+		for label, b in rows)
+	return ('<table class="r-table"><thead><tr><th></th><th>Vehicles</th><th>Speeding</th><th>Average</th></tr></thead>'
+		f"<tbody>{body}</tbody></table>")
+
+
+def render_report(rep: Report, *, title: str, calibration: Calibration | None, cal_check: CalCheck | None,
+		image_for: Callable[[Pass], str | None], generated: datetime, assets: str, public: bool,
+		nav: Sequence[tuple[str, str]] = (), archive: Sequence[tuple[str, str]] = (), toolbar_html: str = "") -> str:
+	if public and toolbar_html:
+		raise ValueError("the public page has no toolbar")
+	s = rep.settings
+	unit, lim = s.unit, limit(s)
+	floor = display_speed(s.report_floor_mps, unit)
+	sp = lambda mps: "--" if mps is None else str(display_speed(mps, unit))
+	t = rep.total
+	excessive_pct = 100 * rep.excessive / t.confident if t.confident else None
+	p85 = sp(rep.p85_mps)
+
+	out = ["<!doctype html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
+		'<meta name="viewport" content="width=device-width, initial-scale=1">']
+	if public:
+		out.append('<meta name="robots" content="noindex">')
+	out += [f"<title>{esc(title)}: {esc(_range(rep.start, rep.end))}</title>",
+		f'<link rel="stylesheet" href="{esc(assets)}style.css">', "</head>", '<body class="report">']
+
+	links = "".join(f'<a href="{esc(href)}">{esc(label)}</a>' for label, href in nav)
+	out.append('<header class="r-head">'
+		f'<div class="guide"><span class="guide-title">{esc(title.upper())}</span><small>Speeds on our street</small></div>'
+		f'<div class="r-range"><div class="limit-sign" role="img" aria-label="Speed limit {lim}">'
+		f'<span>SPEED</span><span>LIMIT</span><b>{lim}</b></div>'
+		f'<div class="r-dates"><b>{esc(_range(rep.start, rep.end))}</b><span>Posted limit {lim} {esc(unit)}</span></div></div>'
+		+ (f'<nav class="r-nav">{links}</nav>' if links else "") + "</header>")
+	out.append('<div class="lane"></div>')
+	if toolbar_html:
+		out.append(toolbar_html)
+	out.append('<main class="r-main">')
+
+	# headline
+	out.append('<section class="r-headline">')
+	if t.vehicles == 0:
+		out.append('<p class="summary">No passes in this range yet.</p>')
+	else:
+		out.append(f'<p class="summary">{_plural(t.vehicles, "vehicle", "vehicles")}. {_pct(t.pct)} over {lim}. '
+			f"85% of drivers went {p85} {esc(unit)} or slower.</p>")
+	tiles = [
+		("led", f"OVER {lim}", _pct(t.pct), ""),
+		("led", "85% DROVE AT OR UNDER", p85, unit),
+		("", "VEHICLES", str(t.vehicles), ""),
+		("", f"{lim + 10}+ {unit.upper()}", _pct(excessive_pct), ""),
+		("", "AVERAGE", sp(t.avg_mps), unit),
+	]
+	out.append('<div class="tiles">' + "".join(
+		f'<div class="tile {cls}"><span class="lbl">{esc(lbl)}</span><span class="num">{esc(num)}</span>'
+		+ (f'<span class="unit">{esc(u)}</span>' if u else "") + "</div>" for cls, lbl, num, u in tiles) + "</div>")
+	if rep.top is not None:
+		p = rep.top
+		cond = _conditions(p)
+		out.append(f'<div class="top-speed"><span class="lbl">TOP SPEED</span><span class="plate">{sp(p.mps)}</span>'
+			f'<span class="unit">{esc(unit)}</span><span class="when">{esc(_when(p.time))}'
+			+ (f", {esc(cond)}" if cond else "") + f". peaked at {sp(p.max_mps)}.</span></div>")
+	notes = []
+	if rep.left_out_slow:
+		notes.append(f"{rep.left_out_slow} slower than {floor} {unit} left out (people walking, cars parking)")
+	if rep.low_confidence:
+		notes.append(f"{_plural(rep.low_confidence, 'low-confidence pass', 'low-confidence passes')} left out of the speed figures")
+	if notes:
+		out.append('<ul class="notes">' + "".join(f"<li>{esc(n)}</li>" for n in notes) + "</ul>")
+	out.append("</section>")
+
+	# when
+	part_rows = [(k.capitalize(), b) for k, b in rep.by_daypart.items() if k != "unknown" or b.vehicles]
+	out.append('<section><h2 class="sign-h">When</h2>'
+		f'<figure class="chart-fig">{svg_hours(rep.by_hour)}<figcaption><span class="key veh"></span>vehicles '
+		'<span class="key spd"></span>speeding, by hour of day</figcaption></figure>'
+		+ _table(part_rows + [("Weekdays", rep.weekday), ("Weekends", rep.weekend)], sp, unit) + "</section>")
+
+	# which way
+	dir_rows = [(DIRECTIONS.get(k, k), b) for k, b in rep.by_direction.items()]
+	out.append('<section><h2 class="sign-h">Which way</h2>'
+		+ (_table(dir_rows, sp, unit) if dir_rows else '<p class="muted">No passes in this range yet.</p>') + "</section>")
+
+	# weather
+	wx_rows = [(k.capitalize(), b) for k, b in rep.by_weather.items() if b.vehicles]
+	out.append('<section><h2 class="sign-h">Weather</h2>'
+		+ (_table(wx_rows, sp, unit) if wx_rows else '<p class="muted">No passes in this range yet.</p>') + "</section>")
+
+	# day by day
+	if rep.end > rep.start:
+		out.append('<section><h2 class="sign-h">Day by day</h2>'
+			f'<figure class="chart-fig">{svg_days(rep.by_day)}<figcaption><span class="key veh"></span>vehicles '
+			'<span class="key spd"></span>speeding, per day</figcaption></figure></section>')
+
+	# fastest passes
+	out.append('<section><h2 class="sign-h">Fastest passes</h2>')
+	if not rep.worst:
+		out.append('<p class="muted">No passes in this range yet.</p>')
+	else:
+		cards = []
+		for p in rep.worst:
+			src = image_for(p)
+			pic = (f'<img src="{esc(src)}" alt="Car at {sp(p.mps)} {esc(unit)}" loading="lazy">' if src
+				else '<div class="nopic">No picture</div>')
+			over = over_by(p.mps, s)
+			dia = f'<span class="dia"><i>+{over}</i></span>' if over > 0 else ""
+			cond = _conditions(p)
+			cards.append(f'<figure class="pass">{pic}<figcaption><span class="plate">{sp(p.mps)}</span>'
+				f'<span class="unit">{esc(unit)}</span>{dia}<span class="when">{esc(_when(p.time))}</span>'
+				+ (f'<span class="cond">{esc(cond)}</span>' if cond else "")
+				+ f'<span class="peak">peaked at {sp(p.max_mps)}</span></figcaption></figure>')
+		out.append('<div class="cards">' + "".join(cards) + "</div>")
+	out.append("</section>")
+
+	# how it's measured
+	dist = ""
+	if calibration is not None:
+		dist = f" ({calibration.distance_m / FT_TO_M:.0f} ft)" if unit == "mph" else f" ({calibration.distance_m:.1f} m)"
+	if cal_check is not None:
+		check = (f"Calibration last checked {_day(date.fromisoformat(cal_check.date))}: drove {cal_check.driven:g} "
+			f"{cal_check.unit}, the camera read {cal_check.measured:g} {cal_check.unit}.")
+	else:
+		check = "Calibration not checked yet."
+	out.append('<section class="how"><h2 class="sign-h">How it\'s measured</h2>'
+		f"<p>A camera at the edge of the street follows each car along a stretch of road we measured{esc(dist)}, "
+		"timing it with the camera's own clock many times a second. The speed is the steadiest straight-line fit of "
+		"distance against time. Readings that don't fit cleanly are marked low confidence and left out of the speed "
+		f"figures, and anything slower than {floor} {esc(unit)} (people walking, cars parking) isn't counted.</p>"
+		f"<p>{esc(check)}</p><p><b>{esc(DISCLAIMER)}</b></p></section>")
+
+	if archive:
+		out.append('<section class="archive"><h2 class="sign-h">Past months</h2><ul>'
+			+ "".join(f'<li><a href="{esc(href)}">{esc(label)}</a></li>' for label, href in archive) + "</ul></section>")
+	out.append(f'</main><footer class="r-foot">Updated {esc(_when(generated))}.</footer></body></html>')
+	return "\n".join(out)
