@@ -32,7 +32,7 @@ def counts(b):
 
 def test_report_numbers():
 	rep = build_report(fixture(), Settings(), date(2026, 11, 30), date(2026, 12, 2))
-	assert counts(rep.total) == (7, 6, 2)  # Speederland is over 28 (25 + 3 mph buffer): 30 and 36
+	assert counts(rep.total) == (7, 6, 2)  # Speedsville is over 28 (25 + 3 mph buffer): 30 and 36
 	assert rep.total.pct == pytest.approx(100 * 2 / 6)
 	assert (rep.left_out_slow, rep.low_confidence, rep.excessive) == (1, 1, 1)
 	assert rep.p85_mps == pytest.approx(36 * MPH)

@@ -101,7 +101,7 @@ def render_weekly(rep: Report, *, title: str, label: str, crop: Path | None, out
 		d.rectangle((x, 166, x + 34, 172), fill=YELLOW)
 
 	# headline tiles
-	_tile(d, (34, 196, 324, 360), f"SPEEDERLAND (OVER {speederland_line(s)})", f_label, True)
+	_tile(d, (34, 196, 324, 360), f"SPEEDSVILLE (OVER {speederland_line(s)})", f_label, True)
 	_led(img, (54, 230), pct, f_led)
 	_tile(d, (340, 196, 630, 360), "85% DROVE AT OR UNDER", f_label, True)
 	_led(img, (360, 230), sp(rep.p85_mps), f_led)

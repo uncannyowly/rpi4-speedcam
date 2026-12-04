@@ -28,14 +28,14 @@ low-confidence passes are left out of every speed.
 ## Speeder report
 
 The **Report** button opens the report for the last 7 days (or 30 days, this month,
-last month, or any dates): vehicles, the share in **Speederland** and in **Creepersville**,
-the speed 85% of drivers stay at or under, the top speed, Speederland by hour of day, by
+last month, or any dates): vehicles, the share in **Speedsville** and in **Creepersville**,
+the speed 85% of drivers stay at or under, the top speed, Speedsville by hour of day, by
 dawn / day / dusk / night, weekdays vs weekends, by direction and by weather, day by day,
 and the 6 fastest passes with a cropped picture of the car. **Print / Save as PDF** gives
 a clean black-on-white copy.
 
 The report sorts passes by the speed as shown (rounded to a whole number): anything
-faster than the posted limit plus a 3 mph buffer (28) is Speederland, 10 mph or under is
+faster than the posted limit plus a 3 mph buffer (28) is Speedsville, 10 mph or under is
 Creepersville, and 11 to 28 is in between. Both lines are settings. The live page and its signs, the "+N" diamonds and
 the "% over 25 today" tab use the posted 25 mph limit itself.
 

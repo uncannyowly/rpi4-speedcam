@@ -35,7 +35,7 @@ def is_excessive(mps: float, s: Settings) -> bool:
 
 
 def speederland_line(s: Settings) -> int:
-	"""The report's line: the posted limit plus the buffer (25 + 3 = 28); above it is Speederland."""
+	"""The report's line: the posted limit plus the buffer (25 + 3 = 28); above it is Speedsville."""
 	return limit(s) + display_speed(s.speed_buffer_mps, s.unit)
 
 

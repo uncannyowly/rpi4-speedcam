@@ -45,7 +45,7 @@ class Settings:
 	fps: int = 30  # measured: 60 held only while the Pi was not throttling; raise it in Settings with good power
 	stream_fps: int = 15  # live view rate, separate from the camera rate (can't exceed it)
 	speed_limit_mps: float = 11.176  # 25 mph, the posted limit
-	speed_buffer_mps: float = 1.34112  # 3 mph: the report's Speederland starts above limit + buffer (28)
+	speed_buffer_mps: float = 1.34112  # 3 mph: the report's Speedsville starts above limit + buffer (28)
 	creeper_max_mps: float = 4.4704  # 10 mph: the report's Creepersville is this or slower
 	report_floor_mps: float = 2.2352  # 5 mph: slower passes are people walking or cars parking
 	keep_days: int = 30  # snapshots

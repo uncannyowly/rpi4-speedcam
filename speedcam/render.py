@@ -82,7 +82,7 @@ def _bars(groups: list[tuple[str, str, Bucket]], width: int, height: int, label_
 		w = min(step - 2 * gap, 56)  # a few days of data shouldn't draw slabs
 		x = i * step + (step - w) / 2
 		vh, sh = b.vehicles * scale, b.speeders * scale
-		tip_text = f"{tip}: {_plural(b.vehicles, 'vehicle', 'vehicles')}, {b.speeders} in Speederland"
+		tip_text = f"{tip}: {_plural(b.vehicles, 'vehicle', 'vehicles')}, {b.speeders} in Speedsville"
 		out.append(f'<g class="bar"><title>{esc(tip_text)}</title>'
 			f'<rect class="veh" x="{x:.1f}" y="{height - pad_b - vh:.1f}" width="{w:.1f}" height="{vh:.1f}"/>'
 			f'<rect class="spd" x="{x:.1f}" y="{height - pad_b - sh:.1f}" width="{w:.1f}" height="{sh:.1f}"/></g>')
@@ -144,7 +144,7 @@ def _table(rows: list[tuple[str, Bucket]], sp: Callable[[float | None], str], un
 		f"<td>{_pct(b.pct)} <small>({b.speeders} of {b.confident})</small></td>"
 		f"<td>{_pct(b.creeper_pct)} <small>({b.creepers} of {b.confident})</small></td><td>{sp(b.avg_mps)} {esc(unit)}</td></tr>"
 		for label, b in rows)
-	return ('<table class="r-table"><thead><tr><th></th><th>Vehicles</th><th>Speederland</th><th>Creepersville</th><th>Average</th></tr></thead>'
+	return ('<table class="r-table"><thead><tr><th></th><th>Vehicles</th><th>Speedsville</th><th>Creepersville</th><th>Average</th></tr></thead>'
 		f"<tbody>{body}</tbody></table>")
 
 
@@ -173,7 +173,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 		f'<div class="guide"><span class="guide-title">{esc(title.upper())}</span><small>Speeds on our street</small></div>'
 		f'<div class="r-range"><div class="limit-sign" role="img" aria-label="Speed limit {lim}">'
 		f'<span>SPEED</span><span>LIMIT</span><b>{lim}</b></div>'
-		f'<div class="r-dates"><b>{esc(_range(rep.start, rep.end))}</b><span>Posted limit {lim} {esc(unit)}, Speederland over {line}, Creepersville {slow} or under</span></div></div>'
+		f'<div class="r-dates"><b>{esc(_range(rep.start, rep.end))}</b><span>Posted limit {lim} {esc(unit)}, Speedsville over {line}, Creepersville {slow} or under</span></div></div>'
 		+ (f'<nav class="r-nav">{links}</nav>' if links else "") + "</header>")
 	out.append('<div class="lane"></div>')
 	if toolbar_html:
@@ -186,11 +186,11 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 		out.append('<p class="summary">No passes in this range yet.</p>')
 	else:
 		out.append(f'<p class="summary">{_plural(t.vehicles, "vehicle", "vehicles")}. '
-			f"{_pct(t.pct)} in Speederland (over {line} {esc(unit)}). {_pct(t.creeper_pct)} in Creepersville ({slow} {esc(unit)} or under). "
+			f"{_pct(t.pct)} in Speedsville (over {line} {esc(unit)}). {_pct(t.creeper_pct)} in Creepersville ({slow} {esc(unit)} or under). "
 			f"{_pct(t.middle_pct)} in between. "
 			f"85% of drivers went {p85} {esc(unit)} or slower.</p>")
 	tiles = [
-		("led", "SPEEDERLAND", _pct(t.pct), f"over {line} {unit}"),
+		("led", "SPEEDSVILLE", _pct(t.pct), f"over {line} {unit}"),
 		("led", "85% DROVE AT OR UNDER", p85, unit),
 		("", "CREEPERSVILLE", _pct(t.creeper_pct), f"{slow} {unit} or under"),
 		("", "VEHICLES", str(t.vehicles), ""),
@@ -219,7 +219,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	part_rows = [(k.capitalize(), b) for k, b in rep.by_daypart.items() if k != "unknown" or b.vehicles]
 	out.append('<section><h2 class="sign-h">When</h2>'
 		f'<figure class="chart-fig">{svg_hours(rep.by_hour)}<figcaption><span class="key veh"></span>vehicles '
-		'<span class="key spd"></span>in Speederland, by hour of day</figcaption></figure>'
+		'<span class="key spd"></span>in Speedsville, by hour of day</figcaption></figure>'
 		+ _table(part_rows + [("Weekdays", rep.weekday), ("Weekends", rep.weekend)], sp, unit) + "</section>")
 
 	# which way
@@ -236,7 +236,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	if rep.end > rep.start:
 		out.append('<section><h2 class="sign-h">Day by day</h2>'
 			f'<figure class="chart-fig">{svg_days(rep.by_day)}<figcaption><span class="key veh"></span>vehicles '
-			'<span class="key spd"></span>in Speederland, per day</figcaption></figure></section>')
+			'<span class="key spd"></span>in Speedsville, per day</figcaption></figure></section>')
 
 	# fastest passes
 	out.append('<section><h2 class="sign-h">Fastest passes</h2>')
@@ -274,7 +274,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 		f"figures, and anything slower than {floor} {esc(unit)} (people walking, cars parking) isn't counted.</p>"
 		f"<p>Each pass is judged against the posted {lim} {esc(unit)} limit plus a "
 		f"{display_speed(s.speed_buffer_mps, unit)} {esc(unit)} buffer: anything faster than {line} {esc(unit)} is "
-		f"Speederland. {slow} {esc(unit)} or under is Creepersville.</p>"
+		f"Speedsville. {slow} {esc(unit)} or under is Creepersville.</p>"
 		f"<p>{esc(check)}</p><p><b>{esc(DISCLAIMER)}</b></p></section>")
 
 	if archive:
