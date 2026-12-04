@@ -129,15 +129,17 @@ def test_summary_averages_confident_passes(tmp_path):
 	assert DetectionStore(tmp_path).summary(now=NOW)["avg_mps"] == 6.0  # survives restart
 
 
-def test_summary_min_and_top_use_per_pass_extremes(tmp_path):
+def test_summary_min_is_the_slowest_pass_and_top_the_fastest_half_second(tmp_path):
+	# MIN is the slowest car (its average over the pass): a glitchy half second inside a pass
+	# (two cars tracked as one read 0 mph for a moment) must not show a parked car
 	store = DetectionStore(tmp_path)
-	for s, (mps, lo, hi) in enumerate([(5.0, 4.0, 6.0), (8.0, 7.5, 9.5)]):
+	for s, (mps, lo, hi) in enumerate([(5.0, 0.0, 6.0), (8.0, 7.5, 9.5)]):
 		d = det(second=s, track_id=s)
 		store.add(Detection(d.time, d.track_id, SpeedResult(mps, 1, 40, 700.0, 0.99, False, min_mps=lo, max_mps=hi), d.label, d.snapshot, d.bbox), "mph")
 	s = store.summary(now=NOW)
-	assert s["min_mps"] == pytest.approx(4.0) and s["max_mps"] == pytest.approx(9.5)
-	again = DetectionStore(tmp_path).summary(now=NOW)  # rebuilt from the CSV (0.1 mph resolution)
-	assert again["min_mps"] == pytest.approx(4.0, abs=0.03) and again["max_mps"] == pytest.approx(9.5, abs=0.03)
+	assert s["min_mps"] == pytest.approx(5.0) and s["max_mps"] == pytest.approx(9.5)
+	again = DetectionStore(tmp_path).summary(now=NOW)  # rebuilt from the CSV
+	assert again["min_mps"] == pytest.approx(5.0, abs=0.01) and again["max_mps"] == pytest.approx(9.5, abs=0.03)
 
 
 def test_row_has_min_and_peak(tmp_path):

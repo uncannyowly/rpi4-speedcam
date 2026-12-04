@@ -259,8 +259,8 @@ let showingPass = false; // the LED is showing a passing car's speed
 let ledTimer = null;
 
 const SIDE_SIGNS = [
-	["min", "min_mps", "Slowest speed today", "slowest half second of"],
-	["top", "max_mps", "Top speed today", "fastest half second of"],
+	["min", "min_mps", "Slowest car today", "the slowest average speed of"],
+	["top", "max_mps", "Top speed today", "the fastest half second of any of"],
 ];
 
 function bump(id) {
@@ -299,7 +299,7 @@ function renderSigns(wobble = false) {
 		num.textContent = v == null ? "--" : Math.round(v);
 		const label = v == null
 			? `${name}: no passes logged yet`
-			: `${name} ${v.toFixed(1)} ${unit}: the ${how} any of today's ${s.count} pass${s.count === 1 ? "" : "es"}`;
+			: `${name} ${v.toFixed(1)} ${unit}: ${how} today's ${s.count} pass${s.count === 1 ? "" : "es"}`;
 		$(`${key}-sign`).setAttribute("aria-label", label);
 		$(`${key}-sign`).title = label;
 		if (wobble && num.textContent !== before) bump(`${key}-face`);
