@@ -148,7 +148,7 @@ def _table(rows: list[tuple[str, Bucket]], sp: Callable[[float | None], str], un
 		f"<tbody>{body}</tbody></table>")
 
 
-def render_report(rep: Report, *, title: str, calibration: Calibration | None, cal_check: CalCheck | None,
+def render_report(rep: Report, *, title: str, calibration: Calibration | None, cal_checks: tuple[CalCheck, ...],
 		image_for: Callable[[Pass], str | None], generated: datetime, assets: str, public: bool,
 		nav: Sequence[tuple[str, str]] = (), archive: Sequence[tuple[str, str]] = (), toolbar_html: str = "") -> str:
 	if public and toolbar_html:
@@ -262,9 +262,10 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	dist = ""
 	if calibration is not None:
 		dist = f" ({calibration.distance_m / FT_TO_M:.0f} ft)" if unit == "mph" else f" ({calibration.distance_m:.1f} m)"
-	if cal_check is not None:
-		check = (f"Calibration last checked {_day(date.fromisoformat(cal_check.date))}: drove {cal_check.driven:g} "
-			f"{cal_check.unit}, the camera read {cal_check.measured:g} {cal_check.unit}.")
+	if cal_checks:
+		last = cal_checks[-1]
+		check = (f"Calibration last checked {_day(date.fromisoformat(last.date))}: drove {last.driven:g} "
+			f"{last.unit}, the camera read {last.measured:g} {last.unit}.")
 	else:
 		check = "Calibration not checked yet."
 	out.append('<section class="how"><h2 class="sign-h">How it\'s measured</h2>'

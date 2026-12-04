@@ -20,7 +20,7 @@ def rep(passes=None):
 
 
 def html(r=None, **kw):
-	args = dict(title="Golden Eagle Speed Cam", calibration=CAL, cal_check=None,
+	args = dict(title="Golden Eagle Speed Cam", calibration=CAL, cal_checks=(),
 		image_for=lambda p: f"img/{Path(p.snapshot).stem}.jpg", generated=datetime(2026, 12, 3, 0, 15),
 		assets="", public=True)
 	args.update(kw)
@@ -47,7 +47,7 @@ def test_headline_numbers():
 
 def test_calibration_check_line():
 	assert "Calibration not checked yet." in html()
-	h = html(cal_check=CalCheck("2026-12-01", 25.0, 24.6, "mph"))
+	h = html(cal_checks=(CalCheck("2026-11-20", 30.0, 33.0, "mph", "R→L"), CalCheck("2026-12-01", 25.0, 24.6, "mph", "L→R")))
 	assert "Calibration last checked" in h and "drove 25 mph, the camera read 24.6 mph." in h
 
 

@@ -128,7 +128,7 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 		rep = build_report(_in(passes, start, end), s, start, end)
 		nav = [("Last 7 days", prefix + "index.html"), ("Last 30 days", prefix + "30-days.html")]
 		archive = [(f"{date(y, m, 1):%B %Y}", f"{prefix}month/{y}-{m:02d}.html") for y, m in months]
-		_write(path, render_report(rep, title=s.site_title, calibration=cfg.calibration, cal_check=cfg.cal_check,
+		_write(path, render_report(rep, title=s.site_title, calibration=cfg.calibration, cal_checks=cfg.cal_checks,
 			image_for=crops.url(prefix), generated=generated, assets=prefix, public=True, nav=nav, archive=archive))
 
 	page(site / "index.html", pages_end - timedelta(days=6), pages_end, "")
@@ -248,7 +248,7 @@ def render_page(data_dir: Path, config_path: Path, start: date, end: date) -> st
 	passes = read_passes(data_dir / "detections.csv", datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min))
 	rep = build_report(passes, cfg.settings, start, end)
 	crops = _Crops(data_dir, site, cfg.settings.unit)
-	return render_report(rep, title=cfg.settings.site_title, calibration=cfg.calibration, cal_check=cfg.cal_check,
+	return render_report(rep, title=cfg.settings.site_title, calibration=cfg.calibration, cal_checks=cfg.cal_checks,
 		image_for=crops.url("/site/"), generated=datetime.now(), assets="/site/", public=False,
 		toolbar_html=_toolbar(start, end, (site / "week" / "latest.png").exists()))
 

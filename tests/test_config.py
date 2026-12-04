@@ -117,7 +117,7 @@ def test_new_settings_defaults():
 	assert s["weather_entity"] == "weather.home"
 	assert s["lat"] is None and s["lon"] is None
 	assert s["publish_nightly"] is False and s["publish_target"] == ""
-	assert data["cal_check"] is None
+	assert data["cal_checks"] == []
 
 
 def test_speed_limit_range():
@@ -163,21 +163,60 @@ def test_weather_entity_pattern():
 		_settings(weather_entity="sensor.outside")
 
 
-def test_cal_check_round_trip(tmp_path):
+def test_cal_checks_add_edit_round_trip(tmp_path):
 	path = tmp_path / "config.json"
-	cfg = apply_update(Config(), {"cal_check": {"date": "2026-12-01", "driven": 25, "measured": 24.6, "unit": "mph"}})
-	assert cfg.cal_check == CalCheck("2026-12-01", 25.0, 24.6, "mph")
-	save_config(cfg, path)
-	assert load_config(path).cal_check == cfg.cal_check
-	assert apply_update(cfg, {"cal_check": None}).cal_check is None
+	c = apply_update(Config(), {"add_cal_check": {"date": "2026-12-01", "driven": 25, "measured": 27, "unit": "mph", "direction": "L→R"}})
+	c = apply_update(c, {"add_cal_check": {"date": "2026-12-02", "driven": 30, "measured": 29, "unit": "mph", "direction": "R→L"}})
+	c = apply_update(c, {"edit_cal_check": {"index": 0, "use": False}})
+	assert c.cal_checks == (CalCheck("2026-12-01", 25.0, 27.0, "mph", "L→R", False), CalCheck("2026-12-02", 30.0, 29.0, "mph", "R→L", True))
+	save_config(c, path)
+	assert load_config(path).cal_checks == c.cal_checks
 
 
-def test_cal_check_future_date_rejected():
-	tomorrow = (date.today() + timedelta(days=1)).isoformat()
+def test_old_single_check_loads_off_without_direction(tmp_path):
+	path = tmp_path / "config.json"
+	path.write_text(json.dumps({"cal_check": {"date": "2026-12-04", "driven": 10, "measured": 13, "unit": "mph"}}))
+	assert load_config(path).cal_checks == (CalCheck("2026-12-04", 10.0, 13.0, "mph", "", False),)
+	# a saved check always loads, even one the typo guard would refuse today
+	path.write_text(json.dumps({"cal_check": {"date": "2026-12-04", "driven": 10, "measured": 20, "unit": "mph"}}))
+	assert load_config(path).cal_checks == (CalCheck("2026-12-04", 10.0, 20.0, "mph", "", False),)
+	path.write_text(json.dumps({"cal_check": None}))
+	assert load_config(path).cal_checks == ()
+	path.write_text("{}")
+	assert load_config(path).cal_checks == ()
+
+
+@pytest.mark.parametrize("update", [
+	{"add_cal_check": {"date": "2026-12-01", "driven": 20, "measured": 31, "unit": "mph", "direction": "L→R"}},  # 55% off: a typo
+	{"add_cal_check": {"date": "2026-12-01", "driven": 20, "measured": 21, "unit": "mph"}},  # no direction
+	{"add_cal_check": {"date": "2026-12-01", "driven": 20, "measured": 21, "unit": "mph", "direction": "up"}},
+	{"add_cal_check": {"date": "2026-12-01", "driven": 0, "measured": 25, "unit": "mph", "direction": "L→R"}},
+	{"add_cal_check": {"date": (date.today() + timedelta(days=1)).isoformat(), "driven": 25, "measured": 25, "unit": "mph", "direction": "L→R"}},
+	{"edit_cal_check": {"index": 5, "use": False}},
+	{"edit_cal_check": {"index": -1, "use": False}},
+	{"edit_cal_check": {"index": True, "use": False}},
+	{"edit_cal_check": {"index": 0, "use": True}},  # the old check has no direction yet
+	{"edit_cal_check": {"index": 0, "use": "yes"}},
+	{"edit_cal_check": {"index": 0, "direction": "sideways"}},
+	{"cal_checks": []},  # the list can't be replaced (that could remove checks)
+	{"cal_check": None},
+])
+def test_bad_check_updates_refused(update):
+	old = Config(cal_checks=(CalCheck("2026-12-04", 10.0, 13.0, "mph", "", False),))
 	with pytest.raises(ValueError):
-		apply_update(Config(), {"cal_check": {"date": tomorrow, "driven": 25, "measured": 25, "unit": "mph"}})
+		apply_update(old, update)
+
+
+def test_picking_a_direction_lets_a_check_be_used():
+	old = Config(cal_checks=(CalCheck("2026-12-04", 10.0, 13.0, "mph", "", False),))
+	c = apply_update(old, {"edit_cal_check": {"index": 0, "direction": "R→L", "use": True}})
+	assert c.cal_checks == (CalCheck("2026-12-04", 10.0, 13.0, "mph", "R→L", True),)
+
+
+def test_at_most_100_checks():
+	c = Config(cal_checks=tuple(CalCheck("2026-12-01", 25.0, 25.0, "mph", "L→R") for _ in range(100)))
 	with pytest.raises(ValueError):
-		apply_update(Config(), {"cal_check": {"date": "2026-12-01", "driven": 0, "measured": 25, "unit": "mph"}})
+		apply_update(c, {"add_cal_check": {"date": "2026-12-01", "driven": 25, "measured": 25, "unit": "mph", "direction": "L→R"}})
 
 
 def test_old_config_file_loads_with_defaults(tmp_path):
@@ -190,7 +229,7 @@ def test_old_config_file_loads_with_defaults(tmp_path):
 	cfg = load_config(path)
 	assert cfg.settings.fps == 45
 	assert cfg.settings.speed_limit_mps == 11.176
-	assert cfg.cal_check is None
+	assert cfg.cal_checks == ()
 
 
 def test_retention_has_safe_minimums():
