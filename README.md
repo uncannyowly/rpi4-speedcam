@@ -30,7 +30,7 @@ low-confidence passes are left out of every speed.
 
 The **Report** button opens the report for the last 7 days (or 30 days, this month,
 last month, or any dates): vehicles, the share of **Speeders** and **Creepers**,
-the speed 85% of drivers stay at or under, the top speed, Speeders by hour of day, by
+the share of drivers under 30 mph (the limit plus 5), the top speed, Speeders by hour of day, by
 dawn / day / dusk / night, weekdays vs weekends, by direction and by weather, day by day,
 and the 6 fastest passes with a cropped picture of the car. **Print / Save as PDF** gives
 a clean black-on-white copy.

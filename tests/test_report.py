@@ -35,7 +35,7 @@ def test_report_numbers():
 	assert counts(rep.total) == (7, 6, 2)  # Speeders are over 28 (25 + 3 mph buffer): 30 and 36
 	assert rep.total.pct == pytest.approx(100 * 2 / 6)
 	assert (rep.left_out_slow, rep.low_confidence, rep.excessive) == (1, 1, 1)
-	assert rep.p85_mps == pytest.approx(36 * MPH)
+	assert rep.under_pct == pytest.approx(100 * 4 / 6)  # under 30 (limit + 5): 20, 24, 25.3, 25.6; a 30 is not under
 	assert rep.total.avg_mps / MPH == pytest.approx(26.82, abs=0.01)
 	assert rep.top.mps == pytest.approx(36 * MPH)
 	assert [round(x.mps / MPH, 1) for x in rep.worst] == [36, 30, 25.6, 25.3, 24, 20]
@@ -56,7 +56,7 @@ def test_empty_report():
 	rep = build_report([], Settings(), date(2026, 11, 27), date(2026, 12, 3))
 	assert counts(rep.total) == (0, 0, 0)
 	assert rep.total.pct is None and rep.total.avg_mps is None
-	assert rep.p85_mps is None and rep.top is None and rep.worst == []
+	assert rep.under_pct is None and rep.top is None and rep.worst == []
 	assert len(rep.by_hour) == 24 and all(counts(b) == (0, 0, 0) for b in rep.by_hour)
 	assert len(rep.by_day) == 7
 

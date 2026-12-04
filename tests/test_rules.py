@@ -41,3 +41,11 @@ def test_a_speed_counts_only_for_a_clean_fit_followed_long_enough():
 	assert not is_confident({"confidence": "low", "frames": "80"})
 	assert not is_confident({"confidence": "ok", "frames": ""})
 	assert not is_confident({"confidence": "ok"})
+
+
+def test_under_line_is_the_limit_plus_five():
+	from speedcam.rules import is_under_line, under_line
+	s = Settings()
+	assert under_line(s) == 30
+	assert is_under_line(29.4 / 2.2369363, s)  # shows as 29
+	assert not is_under_line(29.5 / 2.2369363, s)  # shows as 30

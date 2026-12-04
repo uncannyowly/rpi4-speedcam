@@ -38,7 +38,7 @@ def test_public_report_has_no_script_and_is_noindex():
 def test_headline_numbers():
 	h = html()
 	for s in ("7 vehicles", "33% were Speeders (over 28 mph)", "0% were Creepers (10 mph or under)", "67% drove in between",
-			"85% of drivers went 36 mph or slower",
+			"67% of drivers went under 30 mph.", ">UNDER 30 MPH<",
 			"1 slower than 5 mph left out (people walking, cars parking)",
 			"1 low-confidence pass left out of the speed figures",
 			"peaked at 36", "Measured by a home camera, not an official speed check."):

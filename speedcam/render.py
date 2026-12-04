@@ -17,7 +17,7 @@ from .config import DIRECTIONS, CalCheck
 from .correction import drives, factors
 from .geometry import FT_TO_M, Calibration
 from .report import Bucket, Pass, Report
-from .rules import creepersville_line, display_speed, limit, over_by, speederland_line
+from .rules import creepersville_line, display_speed, limit, over_by, speederland_line, under_line
 from .weather import WEATHER_LABELS
 
 DISCLAIMER = "Measured by a home camera, not an official speed check."
@@ -182,7 +182,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	sp = lambda mps: "--" if mps is None else str(display_speed(mps, unit))
 	t = rep.total
 	excessive_pct = 100 * rep.excessive / t.confident if t.confident else None
-	p85 = sp(rep.p85_mps)
+	steady = under_line(s)
 
 	out = ["<!doctype html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">']
@@ -211,10 +211,10 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 		out.append(f'<p class="summary">{_plural(t.vehicles, "vehicle", "vehicles")}. '
 			f"{_pct(t.pct)} were Speeders (over {line} {esc(unit)}). {_pct(t.creeper_pct)} were Creepers ({slow} {esc(unit)} or under). "
 			f"{_pct(t.middle_pct)} drove in between. "
-			f"85% of drivers went {p85} {esc(unit)} or slower.</p>")
+			f"{_pct(rep.under_pct)} of drivers went under {steady} {esc(unit)}.</p>")
 	tiles = [
 		("led", "SPEEDERS", _pct(t.pct), f"over {line} {unit}"),
-		("led", "85% DROVE AT OR UNDER", p85, unit),
+		("led", f"UNDER {steady} {unit.upper()}", _pct(rep.under_pct), ""),
 		("", "CREEPERS", _pct(t.creeper_pct), f"{slow} {unit} or under"),
 		("", "VEHICLES", str(t.vehicles), ""),
 		("", f"{lim + 10}+ {unit.upper()}", _pct(excessive_pct), ""),

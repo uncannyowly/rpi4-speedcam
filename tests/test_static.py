@@ -33,3 +33,9 @@ def test_no_outside_font_requests():
 def test_no_em_dash_in_page_copy():
 	for name in ("index.html", "app.js", "report-page.js"):
 		assert "—" not in (STATIC / name).read_text(), name
+
+
+def test_report_led_numbers_are_legible():
+	"""Doto's percent sign reads as an X: the report's LED tiles use Overpass Mono."""
+	rule = next(l for l in (STATIC / "report.css").read_text().splitlines() if l.startswith(".tile.led .num"))
+	assert "Doto" not in rule and '"Overpass Mono"' in rule

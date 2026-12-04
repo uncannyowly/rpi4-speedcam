@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from .render import DISCLAIMER, _half_up, _range, _when
 from .report import Report
-from .rules import display_speed, limit, speederland_line
+from .rules import display_speed, limit, speederland_line, under_line
 
 FONTS = Path(__file__).parent / "static" / "fonts"
 W, H = 1200, 675
@@ -76,7 +76,7 @@ def render_weekly(rep: Report, *, title: str, label: str, crop: Path | None, out
 	f_body = _font(fonts, "Overpass.ttf", 22, 600)
 	f_small = _font(fonts, "Overpass.ttf", 17, 500)
 	f_big = _font(fonts, "Overpass.ttf", 56, 900)
-	f_led = _font(fonts, "Doto.ttf", 104, 0, 900)
+	f_led = _font(fonts, "OverpassMono.ttf", 92, 700)  # Doto's percent sign reads as an X
 	f_sign = _font(fonts, "Overpass.ttf", 15, 900)
 	f_sign_num = _font(fonts, "Overpass.ttf", 54, 900)
 
@@ -103,8 +103,8 @@ def render_weekly(rep: Report, *, title: str, label: str, crop: Path | None, out
 	# headline tiles
 	_tile(d, (34, 196, 324, 360), f"SPEEDERS (OVER {speederland_line(s)})", f_label, True)
 	_led(img, (54, 230), pct, f_led)
-	_tile(d, (340, 196, 630, 360), "85% DROVE AT OR UNDER", f_label, True)
-	_led(img, (360, 230), sp(rep.p85_mps), f_led)
+	_tile(d, (340, 196, 630, 360), f"UNDER {under_line(s)} {unit.upper()}", f_label, True)
+	_led(img, (360, 230), "--" if rep.under_pct is None else f"{_half_up(rep.under_pct)}%", f_led)
 	d = ImageDraw.Draw(img)
 	_tile(d, (34, 376, 324, 470), "VEHICLES", f_label, False)
 	d.text((52, 404), str(t.vehicles), font=f_big, fill=TEXT)

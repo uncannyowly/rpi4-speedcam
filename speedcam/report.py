@@ -6,7 +6,6 @@ parking). Speed figures use confident passes only; vehicle counts include every 
 from __future__ import annotations
 
 import csv
-import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -14,7 +13,7 @@ from pathlib import Path
 from .config import Settings
 from .correction import factor
 from .geometry import MPS_TO
-from .rules import in_creepersville, in_speederland, is_confident, is_excessive, is_vehicle
+from .rules import in_creepersville, in_speederland, is_confident, is_excessive, is_under_line, is_vehicle
 from .weather import WEATHER_GROUPS, condition_group
 
 DAYPARTS = ["dawn", "day", "dusk", "night"]
@@ -144,7 +143,7 @@ class Report:
 	left_out_slow: int
 	low_confidence: int
 	excessive: int
-	p85_mps: float | None
+	under_pct: float | None  # share of confident readings under the limit plus 5, unrounded
 	top: Pass | None
 	by_hour: list[Bucket]
 	by_daypart: dict[str, Bucket]
@@ -154,14 +153,6 @@ class Report:
 	by_weather: dict[str, Bucket]
 	by_day: list[tuple[date, Bucket]]
 	worst: list[Pass]
-
-
-def p85(speeds: list[float]) -> float | None:
-	"""The speed 85% of drivers stay at or under (nearest-rank)."""
-	if not speeds:
-		return None
-	ordered = sorted(speeds)
-	return ordered[math.ceil(0.85 * len(ordered)) - 1]
 
 
 def build_report(passes: list[Pass], settings: Settings, start: date, end: date) -> Report:
@@ -191,7 +182,8 @@ def build_report(passes: list[Pass], settings: Settings, start: date, end: date)
 		else:
 			low += 1
 	worst = sorted(confident, key=lambda p: p.mps, reverse=True)[:WORST_N]
-	return Report(start, end, s, total, left_out, low, excessive, p85([p.mps for p in confident]),
+	under = sum(is_under_line(p.mps, s) for p in confident)
+	return Report(start, end, s, total, left_out, low, excessive, 100 * under / len(confident) if confident else None,
 		worst[0] if worst else None, by_hour, by_daypart, weekday, weekend, by_direction, by_weather,
 		list(days.items()), worst)
 

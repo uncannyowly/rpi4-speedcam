@@ -11,6 +11,7 @@ from .config import Settings
 from .geometry import MPS_TO
 
 EXCESSIVE_OVER = 10  # "10 or more over" is the report's excessive tier
+UNDER_OVER = 5  # the report's "under 30" share: drivers under the limit plus 5
 CONFIDENT_FRAMES = 20  # whole passes run 50+ frames; pieces of a car split by the tree trunk ran 6 to 15
 
 
@@ -53,6 +54,15 @@ def speederland_line(s: Settings) -> int:
 
 def in_speederland(mps: float, s: Settings) -> bool:
 	return display_speed(mps, s.unit) > speederland_line(s)
+
+
+def under_line(s: Settings) -> int:
+	"""The report's steady line (30 mph): the share of drivers under it is a headline tile."""
+	return limit(s) + UNDER_OVER
+
+
+def is_under_line(mps: float, s: Settings) -> bool:
+	return display_speed(mps, s.unit) < under_line(s)
 
 
 def creepersville_line(s: Settings) -> int:

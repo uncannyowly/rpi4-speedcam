@@ -335,3 +335,9 @@ Seth's answer: **Claude sets up mrbubbles.** Order:
   tracker fix run 50+ frames (median 98); a whole pass at 37 mph took 72 frames, so even a
   very fast car stays well above 20 at the current 50 fps setting. A much lower fps
   setting would bring fast cars closer to the cutoff.
+- **Under 30 replaces the 85th percentile:** Seth asked for the share of drivers under 30 mph
+  instead of "85% drove at or under 34". The tile, the headline sentence and the weekly image
+  show the share of confident readings that display under the limit plus 5 (29 or less at a 25
+  limit), so it follows a changed limit like the "35+" tile does.
+- **LED numbers in Overpass Mono:** Doto's percent sign reads as an X, so the report's and the
+  weekly image's amber LED numbers use Overpass Mono (bold), keeping the amber glow.
