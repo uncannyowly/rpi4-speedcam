@@ -113,3 +113,16 @@ def test_reminder_fits_one_page(tmp_path, snap, bbox):
 		"--outdir", str(tmp_path), str(doc)], check=True, capture_output=True, timeout=120)
 	pdf = (tmp_path / "reminder.pdf").read_bytes()
 	assert len(re.findall(rb"/Type\s*/Page\b(?!s)", pdf)) == 1
+
+
+def test_page_has_a_solid_border(snap):
+	z = zipfile.ZipFile(io.BytesIO(reminder_docx(snap, passed(), Settings())))
+	sect = ET.fromstring(z.read("word/document.xml")).find(f"{W}body/{W}sectPr")
+	assert [c.tag for c in sect] == [W + "pgSz", W + "pgMar", W + "pgBorders"]  # the schema's order; Word is strict
+	borders = sect.find(W + "pgBorders")
+	assert borders.get(W + "offsetFrom") == "page"
+	assert [c.tag for c in borders] == [W + "top", W + "left", W + "bottom", W + "right"]
+	for side in borders:
+		assert side.get(W + "val") == "single" and side.get(W + "color") == "000000"
+		assert int(side.get(W + "sz")) == 24  # 3 pt (eighths of a point)
+		assert int(side.get(W + "space")) == 24  # points in from the paper's edge, inside what printers can reach

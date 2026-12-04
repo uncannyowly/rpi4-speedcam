@@ -64,3 +64,4 @@ look (follow the existing row style; no em dashes).
 - **Button from 5 over:** only passes at the limit plus 5 or more (30 mph and up, the same line as
   the report's "under 30" share) get Print reminder; the +N diamond still marks anything over 25.
 - **Closing line:** "Thanks!" became "Please do the right thing. Thanks!" (Seth).
+- **Page border:** a solid black 3 pt line around the page, 1/3 in in from the paper's edge (Seth).

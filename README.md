@@ -18,7 +18,7 @@ and weather (bottom right). The report's pictures carry the same corners; the sa
 snapshots themselves stay clean.
 
 A pass 5 or more over the limit (30 mph and up) also gets a **Print reminder** link. It downloads a one-page Word
-file to print and hand to the driver: a SPEED LIMIT sign (the limit from Settings), the
+file to print and hand to the driver, inside a solid black border: a SPEED LIMIT sign (the limit from Settings), the
 car's picture cropped around it with the same corner numbers, and "Friendly reminder: the
 speed limit is 25 mph in residential neighborhoods." followed, after a blank line, by "There
 are children with special needs in this area." and "Please do the right thing. Thanks!" on

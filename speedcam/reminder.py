@@ -139,6 +139,9 @@ def build_docx(sign: bytes, photo: bytes, photo_size: tuple[int, int], text: str
 	document = (HEAD + f"<w:document {NS}><w:body>{body}"
 		'<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
 		'<w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/>'
+		'<w:pgBorders w:offsetFrom="page">' + "".join(  # a solid 3 pt line, 1/3 in in from the paper's edge
+			f'<w:{side} w:val="single" w:sz="24" w:space="24" w:color="000000"/>' for side in ("top", "left", "bottom", "right"))
+		+ "</w:pgBorders>"
 		"</w:sectPr></w:body></w:document>")
 	buf = io.BytesIO()
 	with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
