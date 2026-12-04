@@ -139,9 +139,9 @@ def test_correct_row_leaves_rows_it_cant_correct_alone(row):
 	assert correct_row(row, {"L→R": 0.9}) == row
 ```
 
-- [ ] **Step 2: Run to verify they fail** — Run: `$V/bin/python -m pytest -q tests/test_correction.py` — Expected: FAIL (no module)
+- [ ] **Step 2: Run to verify they fail** Run: `$V/bin/python -m pytest -q tests/test_correction.py`. Expected: FAIL (no module)
 - [ ] **Step 3: Implement `speedcam/correction.py`** (imports only config and geometry; no cv2, no numpy)
-- [ ] **Step 4: Run the whole suite** — Expected: all pass
+- [ ] **Step 4: Run the whole suite**. Expected: all pass
 - [ ] **Step 5: Commit** `feat: per-direction correction factors from the checks`
 
 ### Task 3: The Pi applies the correction (signs, page rows, live view, retention)
@@ -192,9 +192,9 @@ def test_live_speed_uses_the_correction():
 	# LiveObject mps for the L→R object reads about 4.5 m/s while the logged Detection stays 5.0
 ```
 
-- [ ] **Step 2: Run to verify they fail** — Expected: FAIL (`set_corrections` missing; live mps 5.0)
+- [ ] **Step 2: Run to verify they fail**. Expected: FAIL (`set_corrections` missing; live mps 5.0)
 - [ ] **Step 3: Implement.** The store keeps raw speeds with each pass's direction (flat arrays for the since-boot count are fine) and applies the factor in `summary`; `shown` is `correct_row(row, self._factors)` under the lock.
-- [ ] **Step 4: Run the whole suite** — Expected: all pass
+- [ ] **Step 4: Run the whole suite**. Expected: all pass
 - [ ] **Step 5: Commit** `feat: signs, page, live view and retention use the correction`
 
 ### Task 4: The report applies and explains the correction
@@ -235,9 +235,9 @@ def test_how_its_measured_states_the_correction():
 
 Plus in test_publish: a crop name changes when the factor changes (two `_crop_name` calls with factor 1.0 and 0.9 differ).
 
-- [ ] **Step 2: Run to verify they fail** — Expected: FAIL
+- [ ] **Step 2: Run to verify they fail**. Expected: FAIL
 - [ ] **Step 3: Implement.** Sentence copy, exactly: `"Speeds are corrected by test drives past the camera at a known speed: L→R readings are lowered 7% (2 test drives) and R→L readings are raised 3% (1 test drive). Latest test drive December 4, 2026."` A direction with no checks on reads `"R→L readings are not corrected yet"`; with no checks on at all: `"Speeds are not corrected by test drives yet."` Percent is `round(abs(factor - 1) * 100)`; "lowered" when factor < 1.
-- [ ] **Step 4: Run the whole suite** — Expected: all pass
+- [ ] **Step 4: Run the whole suite**. Expected: all pass
 - [ ] **Step 5: Commit** `feat: the report uses and explains the correction`
 
 ### Task 5: The check form and list on the page
@@ -261,7 +261,7 @@ def test_checks_through_the_api(client):
 	assert r.json["corrections"] == {} and r.json["cal_checks"][0]["use"] is False
 ```
 
-- [ ] **Step 2: Run to verify they fail** — Expected: FAIL
+- [ ] **Step 2: Run to verify they fail**. Expected: FAIL
 - [ ] **Step 3: Implement.** Form: a required `#cc-direction` select ("Which way did you drive?", options L→R and R→L, no default); save posts `add_cal_check`. `#cc-list`: one line per check, newest first: date, way, drove, read, how far off ("read 8% high"), and a Use checkbox that posts `edit_cal_check`; a check with no direction shows a way select instead of an enabled checkbox. `#cc-current`: one line per direction, e.g. "L→R: the camera reads 8% high, corrected from 2 drives." or "R→L: not corrected yet." Form note: "Drive past at a steady speed shown on a GPS app, ideally 25 to 30 mph, then record which way you drove, what you drove and what the camera read. Every check is kept; speeds are corrected by the average of the checks you use, for each direction."
 - [ ] **Step 4: Run the whole suite, then check the page in a local preview** (Flask app on a temp data folder, never the live Pi): add two checks, switch one off, pick a direction for a direction-less check; the list, status line and recent rows update.
 - [ ] **Step 5: Commit** `feat: calibration check list with direction and Use switch`
@@ -271,7 +271,7 @@ def test_checks_through_the_api(client):
 **Files:**
 - Modify: `README.md` (calibration check section), spec "Changes after rollout" not needed (new spec).
 
-- [ ] **Step 1:** Update the README's calibration check text to describe the list and correction (no em dashes; `grep -c "—"` is 0).
+- [ ] **Step 1:** Update the README's calibration check text to describe the list and correction (no em dashes; a grep for U+2014 finds none).
 - [ ] **Step 2:** Run the suite on the Pi without touching the live copy: rsync to `~/speedcam-next`, run pytest there. Expected: all pass.
 - [ ] **Step 3:** `./deploy.sh`, `sudo systemctl restart speedcam`. Verify: service active; `/api/config` lists Seth's 2026-12-04 check with `direction ""`, `use false`, and `corrections` `{}`; signs unchanged (no checks on). Don't add checks to the live config.
 - [ ] **Step 4: Commit** docs; update memory (pi-speedcam.md).
