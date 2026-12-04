@@ -181,3 +181,17 @@ def test_weekly_link_only_when_an_image_exists(data, tmp_path):
 	assert "The first weekly image is made after the first full week" in text
 	build_site(data, cfg(), TODAY)  # makes week/2026-W49.png and latest.png
 	assert "/site/week/latest.png" in render_page(data, cfg_path, date(2026, 12, 3), TODAY)
+
+
+def test_nightly_pages_end_yesterday(data, tmp_path):
+	# the nightly run happens at 00:15: its 7- and 30-day pages cover whole days only
+	run_job(data, config_file(tmp_path), "nightly", today=TODAY, run=lambda *a, **k: None)
+	assert "Dec 2 to Dec 8, 2026" in (data / "site" / "index.html").read_text()
+	assert "Nov 9 to Dec 8, 2026" in (data / "site" / "30-days.html").read_text()
+	assert (data / "site" / "week" / "2026-W49.png").is_file()  # the weekly image still uses today's last full week
+
+
+def test_publish_now_pages_include_today(data, tmp_path):
+	ok = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", "")
+	run_job(data, config_file(tmp_path, publish_target="speedcam-pub@192.168.1.101:"), "now", today=TODAY, run=ok)
+	assert "Dec 3 to Dec 9, 2026" in (data / "site" / "index.html").read_text()

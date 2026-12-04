@@ -93,8 +93,11 @@ def _in(passes: list[Pass], start: date, end: date) -> list[Pass]:
 	return [p for p in passes if start <= p.time.date() <= end]
 
 
-def build_site(data_dir: Path, cfg: Config, today: date) -> Path:
+def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None = None) -> Path:
+	"""pages_end: last day on the 7- and 30-day pages (the nightly run uses yesterday, a whole
+	day; "now" uses today). The weekly image always follows `today`'s last full week."""
 	data_dir = Path(data_dir)
+	pages_end = pages_end or today
 	site = data_dir / SITE
 	ensure_assets(site)
 	s = cfg.settings
@@ -110,8 +113,8 @@ def build_site(data_dir: Path, cfg: Config, today: date) -> Path:
 		_write(path, render_report(rep, title=s.site_title, calibration=cfg.calibration, cal_check=cfg.cal_check,
 			image_for=crops.url(prefix), generated=generated, assets=prefix, public=True, nav=nav, archive=archive))
 
-	page(site / "index.html", today - timedelta(days=6), today, "")
-	page(site / "30-days.html", today - timedelta(days=29), today, "")
+	page(site / "index.html", pages_end - timedelta(days=6), pages_end, "")
+	page(site / "30-days.html", pages_end - timedelta(days=29), pages_end, "")
 	month_pages = set()
 	for y, m in months:
 		first = date(y, m, 1)
@@ -179,7 +182,9 @@ def run_job(data_dir: Path, config_path: Path, mode: str, today: date | None = N
 			s = cfg.settings
 			if mode == "nightly":
 				prune_snapshots(data_dir, s, datetime.now())
-			site = build_site(data_dir, cfg, today or date.today())
+			today = today or date.today()
+			# at 00:15 "today" is 15 minutes old; the nightly pages end on yesterday, a whole day
+			site = build_site(data_dir, cfg, today, today - timedelta(days=1) if mode == "nightly" else today)
 			if mode == "now" and not s.publish_target:
 				result = {"ok": False, "detail": "No publish target set in Settings.", "at": _now()}
 			elif mode == "now" or (s.publish_nightly and s.publish_target):
