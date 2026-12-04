@@ -102,11 +102,14 @@ def svg_days(by_day: list[tuple[date, Bucket]]) -> str:
 	return _bars(groups, 720, 200, every, "Vehicles and speeders by day")
 
 
-def crop_box(bbox, size=(1280, 960), min_w=480, aspect=16 / 9, margin=0.5) -> tuple[int, int, int, int]:
-	"""A 16:9 frame around the car: never the whole street, never smaller than min_w."""
+def crop_box(bbox, size=(1280, 960), min_w=480, max_w=640, aspect=16 / 9, margin=0.5) -> tuple[int, int, int, int] | None:
+	"""A 16:9 frame around the car, never smaller than min_w. None when the box would need more
+	than max_w (half the frame): that much of the street isn't shown publicly."""
 	x, y, bw, bh = bbox
 	W, H = size
 	w = max(min_w, round(bw * (1 + 2 * margin)), round(bh * (1 + 2 * margin) * aspect))
+	if w > max_w:
+		return None
 	w = min(w, W)
 	h = round(w / aspect)
 	if h > H:
@@ -118,8 +121,11 @@ def crop_box(bbox, size=(1280, 960), min_w=480, aspect=16 / 9, margin=0.5) -> tu
 def write_crop(snapshot: Path, bbox, out: Path, width: int = 640) -> bool:
 	try:
 		with Image.open(snapshot) as im:
+			box = crop_box(bbox, im.size)
+			if box is None:
+				return False
 			im = im.convert("RGB")
-			x, y, w, h = crop_box(bbox, im.size)
+			x, y, w, h = box
 			crop = im.crop((x, y, x + w, y + h)).resize((width, round(width * h / w)), Image.LANCZOS)
 		Path(out).parent.mkdir(parents=True, exist_ok=True)
 		crop.save(out, "JPEG", quality=82)

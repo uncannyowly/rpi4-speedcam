@@ -107,3 +107,13 @@ def test_percent_is_rounded_once():
 	# 5 speeders out of 11 is 45.45%: rounding to 45.5 first and then again would print 46%
 	passes = [p(9, i, 30) for i in range(5)] + [p(10, i, 20) for i in range(6)]
 	assert "45% over 25" in html(rep(passes))
+
+
+def test_huge_box_gets_no_picture(tmp_path):
+	# a bogus box as wide as the street would publish most of the frame; show "No picture" instead
+	assert crop_box((100, 300, 500, 200)) is None
+	assert crop_box((500, 400, 300, 90))[2] == 600  # a big but real vehicle still gets its crop
+	snap = tmp_path / "snap.jpg"
+	Image.fromarray(np.full((960, 1280, 3), 90, np.uint8)).save(snap, "JPEG")
+	assert not write_crop(snap, (100, 300, 500, 200), tmp_path / "crop.jpg")
+	assert not (tmp_path / "crop.jpg").exists()
