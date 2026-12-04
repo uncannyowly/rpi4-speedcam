@@ -135,3 +135,10 @@ def test_torn_last_line_is_never_counted(tmp_path):
 		path = tmp_path / f"cut{cut}.csv"
 		write_csv(path, [row("2026-12-01T10:00:00")], tail=line[:cut])
 		assert len(read_passes(path, datetime(2026, 12, 1), datetime(2026, 12, 2))) == 1, line[:cut]
+
+
+def test_creepersville_counts():
+	rep = build_report([p(9, i, v) for i, v in enumerate((8, 10, 12, 20, 30))], Settings(), date(2026, 12, 1), date(2026, 12, 1))
+	t = rep.total
+	assert (t.confident, t.creepers, t.speeders) == (5, 2, 1)
+	assert t.creeper_pct == 40.0 and t.pct == 20.0

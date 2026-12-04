@@ -5,7 +5,7 @@ from pathlib import Path
 STATIC = Path(__file__).parent.parent / "speedcam" / "static"
 NEW_IDS = {
 	"st-over", "avg-label", "avg-sub", "osd-rec", "osd-time", "osd-fps", "osd-weather", "btn-report",
-	"set-limit", "set-buffer", "set-floor", "set-title", "set-entity", "set-lat", "set-lon", "set-keep", "set-keep-speeders",
+	"set-limit", "set-buffer", "set-creep", "set-floor", "set-title", "set-entity", "set-lat", "set-lon", "set-keep", "set-keep-speeders",
 	"set-target", "set-nightly", "ha-status", "cc-form", "cc-date", "cc-driven", "cc-measured", "cc-current",
 }
 

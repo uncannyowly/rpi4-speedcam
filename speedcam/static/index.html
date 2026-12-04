@@ -106,12 +106,13 @@
 				<div class="grid">
 					<label><span>Posted speed limit (<span class="set-unit-text">mph</span>)</span> <input id="set-limit" type="number" min="1" max="130" step="1" required></label>
 					<label><span>Report buffer over the limit (<span class="set-unit-text">mph</span>)</span> <input id="set-buffer" type="number" min="0" max="20" step="1" required></label>
+					<label><span>Creepersville at or under (<span class="set-unit-text">mph</span>)</span> <input id="set-creep" type="number" min="0" max="60" step="1" required></label>
 					<label><span>Ignore passes slower than (<span class="set-unit-text">mph</span>)</span> <input id="set-floor" type="number" min="0" max="40" step="any" required></label>
 					<label class="wide">Report title <input id="set-title" type="text" maxlength="60" required></label>
 					<label>Keep snapshots (days) <input id="set-keep" type="number" min="7" max="3650" step="1" required></label>
 					<label>Keep speeders' snapshots (days) <input id="set-keep-speeders" type="number" min="30" max="3650" step="1" required></label>
 				</div>
-				<p class="muted note">Passes slower than the cutoff are people walking or cars parking; they are left out of counts and speeds. The report puts passes at or under the limit plus the buffer (25 + 3 = 28) in Creepersville and anything faster in Speederland. The live page and its signs use the posted limit.</p>
+				<p class="muted note">Passes slower than the cutoff are people walking or cars parking; they are left out of counts and speeds. The report puts anything faster than the limit plus the buffer (25 + 3 = 28) in Speederland and passes at or under the Creepersville speed (10) in Creepersville. The live page and its signs use the posted limit.</p>
 			</fieldset>
 			<fieldset>
 				<legend>Weather and location</legend>

@@ -20,6 +20,7 @@ SETTING_LIMITS = {
 	"stream_fps": (int, 1, 30),
 	"speed_limit_mps": (float, 1.0, 60.0),
 	"speed_buffer_mps": (float, 0.0, 10.0),
+	"creeper_max_mps": (float, 0.0, 30.0),
 	"report_floor_mps": (float, 0.0, 20.0),
 	"keep_days": (int, 7, 3650),  # floors: a typo can't let tonight's cleanup delete months of snapshots
 	"keep_speeder_days": (int, 30, 3650),
@@ -45,6 +46,7 @@ class Settings:
 	stream_fps: int = 15  # live view rate, separate from the camera rate (can't exceed it)
 	speed_limit_mps: float = 11.176  # 25 mph, the posted limit
 	speed_buffer_mps: float = 1.34112  # 3 mph: the report's Speederland starts above limit + buffer (28)
+	creeper_max_mps: float = 4.4704  # 10 mph: the report's Creepersville is this or slower
 	report_floor_mps: float = 2.2352  # 5 mph: slower passes are people walking or cars parking
 	keep_days: int = 30  # snapshots
 	keep_speeder_days: int = 365  # snapshots of speeders
@@ -151,6 +153,8 @@ def _settings_update(current: Settings, update) -> Settings:
 			values[key] = _coord(key, value, COORD_SETTINGS[key])
 		else:
 			raise ValueError(f"unknown setting {key!r}")
+	if values["creeper_max_mps"] >= values["speed_limit_mps"]:
+		raise ValueError("creeper_max_mps must be below the speed limit")
 	if values["keep_speeder_days"] < values["keep_days"]:
 		raise ValueError("keep_speeder_days must be at least keep_days (speeders' snapshots are kept longer)")
 	return Settings(**values)

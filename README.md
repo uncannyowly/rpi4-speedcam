@@ -34,9 +34,9 @@ dawn / day / dusk / night, weekdays vs weekends, by direction and by weather, da
 and the 6 fastest passes with a cropped picture of the car. **Print / Save as PDF** gives
 a clean black-on-white copy.
 
-The report judges each pass against the posted limit plus a 3 mph buffer (Settings):
-28 mph or under is Creepersville, anything faster is Speederland, using the speed as
-shown (rounded to a whole number). The live page and its signs, the "+N" diamonds and
+The report sorts passes by the speed as shown (rounded to a whole number): anything
+faster than the posted limit plus a 3 mph buffer (28) is Speederland, 10 mph or under is
+Creepersville, and 11 to 28 is in between. Both lines are settings. The live page and its signs, the "+N" diamonds and
 the "% over 25 today" tab use the posted 25 mph limit itself.
 
 The same report is published for the neighbors at **https://uncannyowly.com/speeders/**

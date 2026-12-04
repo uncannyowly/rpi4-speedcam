@@ -26,3 +26,10 @@ def test_speederland_line_has_a_buffer():
 	assert not in_speederland(28.4 * MPH, s) and in_speederland(28.6 * MPH, s)
 	assert not in_speederland(25.6 * MPH, s)  # over the posted limit, still Creepersville
 	assert speederland_line(Settings(speed_buffer_mps=0.0)) == 25
+
+
+def test_creepersville_is_10_or_under():
+	from speedcam.rules import creepersville_line, in_creepersville
+	s = Settings()
+	assert creepersville_line(s) == 10
+	assert in_creepersville(10.4 * MPH, s) and not in_creepersville(10.6 * MPH, s)  # 10.6 shows as 11

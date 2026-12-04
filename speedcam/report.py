@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .config import Settings
 from .geometry import MPS_TO
-from .rules import in_speederland, is_excessive, is_vehicle
+from .rules import in_creepersville, in_speederland, is_excessive, is_vehicle
 from .weather import WEATHER_GROUPS, condition_group
 
 DAYPARTS = ["dawn", "day", "dusk", "night"]
@@ -97,12 +97,23 @@ class Bucket:
 	vehicles: int = 0  # passes at or above the floor, any confidence
 	confident: int = 0  # of those, confident readings
 	speeders: int = 0  # confident readings in Speederland (over the limit plus the buffer)
+	creepers: int = 0  # confident readings in Creepersville (10 mph or under)
 	sum_mps: float = 0.0  # over confident readings
 
 	@property
 	def pct(self) -> float | None:
 		"""Share of confident readings in Speederland, in percent, unrounded (the page rounds once)."""
 		return 100 * self.speeders / self.confident if self.confident else None
+
+	@property
+	def creeper_pct(self) -> float | None:
+		"""Share of confident readings in Creepersville, in percent, unrounded."""
+		return 100 * self.creepers / self.confident if self.confident else None
+
+	@property
+	def middle_pct(self) -> float | None:
+		"""Share of confident readings in between Creepersville and Speederland, unrounded."""
+		return 100 * (self.confident - self.speeders - self.creepers) / self.confident if self.confident else None
 
 	@property
 	def avg_mps(self) -> float | None:
@@ -115,6 +126,8 @@ class Bucket:
 			self.sum_mps += p.mps
 			if in_speederland(p.mps, s):
 				self.speeders += 1
+			elif in_creepersville(p.mps, s):
+				self.creepers += 1
 
 
 @dataclass

@@ -35,13 +35,21 @@ def is_excessive(mps: float, s: Settings) -> bool:
 
 
 def speederland_line(s: Settings) -> int:
-	"""The report's line: the posted limit plus the buffer (25 + 3 = 28). At or under it is
-	Creepersville; above it is Speederland."""
+	"""The report's line: the posted limit plus the buffer (25 + 3 = 28); above it is Speederland."""
 	return limit(s) + display_speed(s.speed_buffer_mps, s.unit)
 
 
 def in_speederland(mps: float, s: Settings) -> bool:
 	return display_speed(mps, s.unit) > speederland_line(s)
+
+
+def creepersville_line(s: Settings) -> int:
+	"""The report's slow line (10 mph): at or under it is Creepersville."""
+	return display_speed(s.creeper_max_mps, s.unit)
+
+
+def in_creepersville(mps: float, s: Settings) -> bool:
+	return display_speed(mps, s.unit) <= creepersville_line(s)
 
 
 def is_vehicle(mps: float, s: Settings) -> bool:

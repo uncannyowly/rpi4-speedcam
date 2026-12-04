@@ -210,3 +210,10 @@ def test_speed_buffer_setting():
 	assert _settings(speed_buffer_mps=2.2352).speed_buffer_mps == 2.2352
 	with pytest.raises(ValueError):
 		_settings(speed_buffer_mps=-1)
+
+
+def test_creepersville_setting():
+	assert config_to_json(Config())["settings"]["creeper_max_mps"] == 4.4704  # 10 mph
+	assert _settings(creeper_max_mps=3.0).creeper_max_mps == 3.0
+	with pytest.raises(ValueError, match="creeper_max_mps"):
+		_settings(creeper_max_mps=12.0)  # above the 25 mph limit
