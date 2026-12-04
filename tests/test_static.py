@@ -6,18 +6,24 @@ STATIC = Path(__file__).parent.parent / "speedcam" / "static"
 NEW_IDS = {
 	"st-over", "avg-label", "avg-sub", "osd-rec", "osd-time", "osd-fps", "osd-weather", "btn-report",
 	"set-limit", "set-buffer", "set-creep", "set-floor", "set-title", "set-entity", "set-lat", "set-lon", "set-keep", "set-keep-speeders",
-	"set-target", "set-nightly", "ha-status", "cc-form", "cc-date", "cc-driven", "cc-measured", "cc-current", "cc-direction", "cc-list",
-	"gallery", "gal-day", "gal-from", "gal-to", "gal-speed", "gal-dir", "gal-per", "gal-list", "gal-empty", "gal-prev", "gal-next", "gal-count",
+	"set-target", "set-nightly", "ha-status", "cc-form", "cc-date", "cc-driven", "cc-measured", "cc-current", "cc-direction", "cc-list", "btn-gallery",
 }
+GALLERY_IDS = {"gallery", "gal-day", "gal-from", "gal-to", "gal-speed", "gal-dir", "gal-per", "gal-list", "gal-empty", "gal-prev",
+	"gal-next", "gal-count"}
 
 
-def page_ids() -> set[str]:
-	return set(re.findall(r'id="([^"]+)"', (STATIC / "index.html").read_text()))
+def page_ids(page: str = "index.html") -> set[str]:
+	return set(re.findall(r'id="([^"]+)"', (STATIC / page).read_text()))
+
+
+def script_ids(script: str) -> set[str]:
+	return set(re.findall(r'\$\("([^"]+)"\)', (STATIC / script).read_text()))
 
 
 def test_every_id_the_script_uses_is_on_the_page():
-	used = set(re.findall(r'\$\("([^"]+)"\)', (STATIC / "app.js").read_text()))
-	assert used - page_ids() == set()
+	assert script_ids("app.js") - page_ids() == set()
+	assert script_ids("gallery.js") - page_ids("gallery.html") == set()
+	assert script_ids("cards.js") - (page_ids() & page_ids("gallery.html")) == set()  # shared by both pages
 
 
 def test_redesign_elements_present():
@@ -42,17 +48,26 @@ def test_report_led_numbers_are_legible():
 	assert "Doto" not in rule and '"Overpass Mono"' in rule
 
 
-def test_recent_list_holds_25():
+def test_recent_list_holds_10():
 	js = (STATIC / "app.js").read_text()
-	assert "const RECENT_N = 25;" in js and "n=50" not in js and "50)" not in js
+	assert "const RECENT_N = 10;" in js and "n=50" not in js and "/api/detections?n=${RECENT_N}" in js
+
+
+def test_gallery_has_its_own_page():
+	index, gallery = (STATIC / "index.html").read_text(), (STATIC / "gallery.html").read_text()
+	assert GALLERY_IDS <= page_ids("gallery.html") and not GALLERY_IDS & page_ids()
+	assert re.search(r'id="btn-gallery"[^>]*href="/gallery"', index)
+	for page, own in ((index, "app.js"), (gallery, "gallery.js")):  # the shared card code loads first
+		assert page.index('src="/static/cards.js"') < page.index(f'src="/static/{own}"')
+	assert "function detItem" in (STATIC / "cards.js").read_text() and "function detItem" not in (STATIC / "app.js").read_text()
 
 
 def test_gallery_cards_are_the_recent_cards():
-	assert 'detItem(row, false, "/thumb/" + row.snapshot)' in (STATIC / "app.js").read_text()
+	assert 'detItem(row, false, "/thumb/" + row.snapshot)' in (STATIC / "gallery.js").read_text()
 
 
 def test_gallery_per_page_choices():
-	page = (STATIC / "index.html").read_text()
+	page = (STATIC / "gallery.html").read_text()
 	sel = re.search(r'<select id="gal-per"[^>]*>(.*?)</select>', page, re.S).group(1)
 	assert re.findall(r'<option value="(\d+)"', sel) == ["25", "50", "100"]
 	assert re.search(r'<option value="25" selected>', sel)

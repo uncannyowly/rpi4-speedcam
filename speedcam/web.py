@@ -87,6 +87,10 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 	def index():
 		return send_from_directory(STATIC, "index.html")
 
+	@app.get("/gallery")
+	def gallery_page():
+		return send_from_directory(STATIC, "gallery.html")
+
 	@app.get("/stream.mjpg")
 	def stream():
 		def frames():

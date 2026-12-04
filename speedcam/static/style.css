@@ -285,7 +285,8 @@ aside { min-width: 0; }
 .dets li.new { animation: flash 1.2s ease-out; }
 
 /* ---------- gallery ---------- */
-.gallery { grid-column: 1 / -1; min-width: 0; }
+main.solo { grid-template-columns: minmax(0, 1fr); }
+.gallery { min-width: 0; }
 .gal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
 .gal-head .sign-h { margin: 0; }
 .gal-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

@@ -27,8 +27,8 @@ the next line. A small line at the bottom points to the public report
 (https://uncannyowly.com/speeders). The file is made when you click and isn't saved on the Pi; edit it
 in Word before printing if you like.
 
-Recent passes holds the last 25. Every pass that still has its picture is in the **Gallery**
-below: pick a day, a time window (from and to the hour), a speed (all, over the limit, or 30
+Recent passes holds the last 10. Every pass that still has its picture is on the **Gallery**
+page (the Gallery button next to Report): pick a day, a time window (from and to the hour), a speed (all, over the limit, or 30
 and up) and a direction; 25 cards a page (or 50 or 100), newest first, with Previous and Next.
 Each card is the same as in Recent passes, Print reminder included, with a small preview of the
 picture (click it for the full picture with its numbers). The gallery reads the log and the

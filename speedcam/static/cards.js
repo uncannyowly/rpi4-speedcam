@@ -1,0 +1,85 @@
+"use strict";
+// What the live page and the Gallery page share: the settings they read and the pass card.
+
+const W = 1280, H = 960; // snapshot size; card boxes are drawn in percent of it
+const TO_UNIT = { "mph": 2.2369363, "km/h": 3.6 };
+const $ = (id) => document.getElementById(id);
+let cfg = null; // /api/config, loaded by each page's script
+
+const unitNow = () => (cfg ? cfg.settings.unit : "mph");
+const toShown = (mps) => Math.round(mps * TO_UNIT[unitNow()]);
+
+function fmtTime(iso) {
+	const d = new Date(iso);
+	if (isNaN(d)) return iso;
+	const sameDay = d.toDateString() === new Date().toDateString();
+	return sameDay ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+const ARROWS = { "L→R": "→", "R→L": "←" };
+
+function el(tag, cls, text) {
+	const e = document.createElement(tag);
+	if (cls) e.className = cls;
+	if (text != null) e.textContent = text;
+	return e;
+}
+
+function conditions(row) {
+	const parts = [];
+	if (row.daypart) parts.push(row.daypart);
+	const label = cfg && cfg.weather_labels[row.weather];
+	if (label) parts.push(label);
+	if (row.temp) parts.push(`${Math.round(Number(row.temp))}${row.temp_unit}`);
+	return parts.join(", ");
+}
+
+function detItem(row, isNew, src) { // src: a smaller picture (the gallery's previews)
+	const li = el("li", isNew ? "new" : "");
+	const a = el("a", "thumb");
+	a.href = "/view/" + row.snapshot; // the picture with its speeds, time and weather in the corners
+	a.target = "_blank";
+	const im = el("img");
+	im.loading = "lazy";
+	im.alt = `Snapshot at ${row.speed} ${row.unit}`;
+	im.src = src || "/" + row.snapshot;
+	a.append(im);
+	const box = (row.bbox || "").split(" ").map(Number);
+	if (box.length === 4 && box.every((n) => Number.isFinite(n)) && box[2] > 0) {
+		const b = el("span", "box");
+		b.style.left = `${box[0] / W * 100}%`;
+		b.style.top = `${box[1] / H * 100}%`;
+		b.style.width = `${box[2] / W * 100}%`;
+		b.style.height = `${box[3] / H * 100}%`;
+		a.append(b);
+	}
+	const info = el("div");
+	const line = el("div", "pass-line");
+	const shown = toShown(Number(row.speed_mps));
+	line.append(el("span", "plate", shown), el("span", "unit", unitNow()), el("span", "dir", ARROWS[row.direction] || row.direction));
+	let remind = null;
+	if (cfg && row.confidence === "ok" && shown > cfg.limit) {
+		const dia = el("span", "dia");
+		dia.title = `${shown - cfg.limit} over the limit`;
+		dia.append(el("i", "", `+${shown - cfg.limit}`));
+		line.append(dia);
+	}
+	if (cfg && row.confidence === "ok" && shown >= cfg.remind_at) { // 5 or more over: worth a printed reminder
+		remind = el("a", "remind", "Print reminder"); // a one-page Word file to hand to the driver
+		remind.href = "/reminder/" + row.snapshot;
+		remind.download = ""; // the Pi names the file
+		remind.title = "Download a friendly speed reminder with this picture, to print and hand to the driver";
+	}
+	info.append(line, el("div", "pass-when", fmtTime(row.time)));
+	const cond = conditions(row);
+	if (cond) info.append(el("div", "pass-cond", cond));
+	if (row.speed_min && row.speed_max) {
+		const range = el("div", "range", `min ${row.speed_min} · peak ${row.speed_max}`);
+		range.title = "Slowest and fastest half second of the pass; the big number is the average";
+		info.append(range);
+	}
+	if (row.confidence === "low") info.append(el("span", "tag", "low confidence"));
+	if (remind) info.append(remind);
+	li.append(a, info);
+	return li;
+}

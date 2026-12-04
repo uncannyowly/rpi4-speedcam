@@ -52,3 +52,9 @@ reminder button the recent list has. Recent passes shrinks to the last 25.
 ## Left to the builder
 
 Card grid sizing, control labels, preview size and quality, how the log lines are read quickly.
+
+## Changes after rollout (2026-12-04, Seth)
+
+- **Its own page:** the gallery moved off the main page to `/gallery`, opened by a Gallery button
+  beside Report (new tab, like Report). The card code is shared by both pages in `cards.js`.
+- **Recent passes holds 10.**

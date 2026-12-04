@@ -1,12 +1,8 @@
 "use strict";
 
-const W = 1280, H = 960;
-const RECENT_N = 25; // passes in the Recent list; older ones are in the gallery
-const TO_UNIT = { "mph": 2.2369363, "km/h": 3.6 };
-const $ = (id) => document.getElementById(id);
+const RECENT_N = 10; // passes in the Recent list; older ones are on the Gallery page
 
 const img = $("stream"), canvas = $("draw"), ctx = canvas.getContext("2d");
-let cfg = null;
 let mode = "view"; // view | hotspot | cal | cal-form
 let pts = [];
 
@@ -328,8 +324,6 @@ function bump(id) {
 	face.classList.add("wobble");
 }
 
-const unitNow = () => (cfg ? cfg.settings.unit : "mph");
-const toShown = (mps) => Math.round(mps * TO_UNIT[unitNow()]);
 
 function renderLed() {
 	if (showingPass) return;
@@ -399,154 +393,7 @@ function ledShowPass(row) {
 }
 
 // ---------- recent passes ----------
-function fmtTime(iso) {
-	const d = new Date(iso);
-	if (isNaN(d)) return iso;
-	const sameDay = d.toDateString() === new Date().toDateString();
-	return sameDay ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
-const ARROWS = { "L→R": "→", "R→L": "←" };
-
-function el(tag, cls, text) {
-	const e = document.createElement(tag);
-	if (cls) e.className = cls;
-	if (text != null) e.textContent = text;
-	return e;
-}
-
-function conditions(row) {
-	const parts = [];
-	if (row.daypart) parts.push(row.daypart);
-	const label = cfg && cfg.weather_labels[row.weather];
-	if (label) parts.push(label);
-	if (row.temp) parts.push(`${Math.round(Number(row.temp))}${row.temp_unit}`);
-	return parts.join(", ");
-}
-
-function detItem(row, isNew, src) { // src: a smaller picture (the gallery's previews)
-	const li = el("li", isNew ? "new" : "");
-	const a = el("a", "thumb");
-	a.href = "/view/" + row.snapshot; // the picture with its speeds, time and weather in the corners
-	a.target = "_blank";
-	const im = el("img");
-	im.loading = "lazy";
-	im.alt = `Snapshot at ${row.speed} ${row.unit}`;
-	im.src = src || "/" + row.snapshot;
-	a.append(im);
-	const box = (row.bbox || "").split(" ").map(Number);
-	if (box.length === 4 && box.every((n) => Number.isFinite(n)) && box[2] > 0) {
-		const b = el("span", "box");
-		b.style.left = `${box[0] / W * 100}%`;
-		b.style.top = `${box[1] / H * 100}%`;
-		b.style.width = `${box[2] / W * 100}%`;
-		b.style.height = `${box[3] / H * 100}%`;
-		a.append(b);
-	}
-	const info = el("div");
-	const line = el("div", "pass-line");
-	const shown = toShown(Number(row.speed_mps));
-	line.append(el("span", "plate", shown), el("span", "unit", unitNow()), el("span", "dir", ARROWS[row.direction] || row.direction));
-	let remind = null;
-	if (cfg && row.confidence === "ok" && shown > cfg.limit) {
-		const dia = el("span", "dia");
-		dia.title = `${shown - cfg.limit} over the limit`;
-		dia.append(el("i", "", `+${shown - cfg.limit}`));
-		line.append(dia);
-	}
-	if (cfg && row.confidence === "ok" && shown >= cfg.remind_at) { // 5 or more over: worth a printed reminder
-		remind = el("a", "remind", "Print reminder"); // a one-page Word file to hand to the driver
-		remind.href = "/reminder/" + row.snapshot;
-		remind.download = ""; // the Pi names the file
-		remind.title = "Download a friendly speed reminder with this picture, to print and hand to the driver";
-	}
-	info.append(line, el("div", "pass-when", fmtTime(row.time)));
-	const cond = conditions(row);
-	if (cond) info.append(el("div", "pass-cond", cond));
-	if (row.speed_min && row.speed_max) {
-		const range = el("div", "range", `min ${row.speed_min} · peak ${row.speed_max}`);
-		range.title = "Slowest and fastest half second of the pass; the big number is the average";
-		info.append(range);
-	}
-	if (row.confidence === "low") info.append(el("span", "tag", "low confidence"));
-	if (remind) info.append(remind);
-	li.append(a, info);
-	return li;
-}
-
 let rowsShown = [];
-
-// ---------- gallery: every pass that still has its picture ----------
-const gal = { page: 1 };
-
-function hourName(h) {
-	if (h === 0 || h === 24) return "12 AM";
-	return h === 12 ? "12 PM" : h < 12 ? `${h} AM` : `${h - 12} PM`;
-}
-
-function fillGalleryFilters() {
-	for (let h = 0; h < 24; h++) $("gal-from").append(new Option(hourName(h), h));
-	for (let h = 1; h <= 24; h++) $("gal-to").append(new Option(h === 24 ? "End of day" : hourName(h), h));
-	$("gal-to").value = "24";
-	const u = unitNow();
-	$("gal-speed").append(new Option(`Over ${cfg.limit} ${u}`, cfg.limit + 1), new Option(`${cfg.remind_at} ${u} and up`, cfg.remind_at));
-}
-
-async function loadGalleryDays() {
-	const days = await (await fetch("/api/gallery/days")).json();
-	const sel = $("gal-day"), keep = sel.value;
-	const name = (d) => new Date(d + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-	sel.replaceChildren(...days.map((d) => new Option(name(d), d)));
-	if (days.includes(keep)) sel.value = keep;
-}
-
-async function loadGallery() {
-	const day = $("gal-day").value;
-	if (!day) {
-		$("gal-list").replaceChildren();
-		$("gal-empty").hidden = false;
-		$("gal-count").textContent = "";
-		return;
-	}
-	const q = new URLSearchParams({ day, from: $("gal-from").value, to: $("gal-to").value, min: $("gal-speed").value,
-		dir: $("gal-dir").value, page: gal.page, per: $("gal-per").value });
-	try {
-		const r = await fetch("/api/gallery?" + q);
-		if (!r.ok) throw new Error(r.status);
-		const data = await r.json();
-		gal.page = data.page;
-		$("gal-list").replaceChildren(...data.rows.map((row) => detItem(row, false, "/thumb/" + row.snapshot)));
-		$("gal-empty").hidden = data.total > 0;
-		$("gal-count").textContent = `Page ${data.page} of ${data.pages}, ${data.total} ${data.total === 1 ? "picture" : "pictures"}`;
-		$("gal-prev").disabled = data.page <= 1;
-		$("gal-next").disabled = data.page >= data.pages;
-	} catch (err) {
-		$("gal-count").textContent = "Could not load the gallery.";
-	}
-}
-
-function galleryFrom1() {
-	gal.page = 1;
-	loadGallery();
-}
-
-for (const id of ["gal-day", "gal-speed", "gal-dir", "gal-per"]) $(id).addEventListener("change", galleryFrom1);
-$("gal-from").addEventListener("change", () => { // keep From before To
-	if (Number($("gal-to").value) <= Number($("gal-from").value)) $("gal-to").value = String(Number($("gal-from").value) + 1);
-	galleryFrom1();
-});
-$("gal-to").addEventListener("change", () => {
-	if (Number($("gal-from").value) >= Number($("gal-to").value)) $("gal-from").value = String(Number($("gal-to").value) - 1);
-	galleryFrom1();
-});
-$("gal-day").addEventListener("focus", () => loadGalleryDays().catch(() => {})); // a new day appears after midnight
-function galleryPage(step) {
-	gal.page += step;
-	loadGallery();
-	$("gallery").scrollIntoView({ block: "start" });
-}
-$("gal-prev").onclick = () => galleryPage(-1);
-$("gal-next").onclick = () => galleryPage(1);
 
 function addDetection(row, isNew) {
 	rowsShown.unshift(row);
@@ -754,9 +601,6 @@ new ResizeObserver(resizeCanvas).observe(canvas);
 		const rows = await (await fetch(`/api/detections?n=${RECENT_N}`)).json();
 		rows.reverse().forEach((r) => addDetection(r, false));
 		setSummary(await (await fetch("/api/summary")).json(), false);
-		fillGalleryFilters();
-		await loadGalleryDays();
-		loadGallery();
 	} catch (err) {
 		showMsg("Could not load the camera settings.", true);
 	}

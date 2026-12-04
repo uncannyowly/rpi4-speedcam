@@ -316,7 +316,7 @@ def test_view_serves_the_picture_with_corners(client, rt):
 
 def test_thumbnails_open_the_stamped_view():
 	from pathlib import Path
-	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
+	js = (Path(__file__).parent.parent / "speedcam" / "static" / "cards.js").read_text()
 	assert 'a.href = "/view/" + row.snapshot' in js
 
 
@@ -376,14 +376,14 @@ def test_reminder_uses_corrected_speeds(client, rt, monkeypatch):
 
 def test_over_limit_rows_offer_the_reminder():
 	from pathlib import Path
-	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
+	js = (Path(__file__).parent.parent / "speedcam" / "static" / "cards.js").read_text()
 	assert '"/reminder/" + row.snapshot' in js and '"Print reminder"' in js and ".download" in js
 
 
 def test_reminder_starts_at_the_limit_plus_five(client):
 	from pathlib import Path
 	assert client.get("/api/config").get_json()["remind_at"] == 30
-	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
+	js = (Path(__file__).parent.parent / "speedcam" / "static" / "cards.js").read_text()
 	assert "shown >= cfg.remind_at" in js  # the +N diamond still marks anything over the limit
 
 
@@ -486,3 +486,9 @@ def test_reminder_and_view_for_a_pass_only_in_the_log(tmp_path, monkeypatch):
 	assert client.get("/reminder/" + old["snapshot"]).status_code == 200
 	raw = (rt.store.data_dir / old["snapshot"]).read_bytes()
 	assert client.get("/view/" + old["snapshot"]).data != raw  # stamped, not the plain picture
+
+
+def test_gallery_page_is_served(client):
+	r = client.get("/gallery")
+	assert r.status_code == 200 and r.mimetype == "text/html"
+	assert b'id="gal-list"' in r.data

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallery: Speed camera</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+	<h1 class="guide">SPEED CAMERA<small>Gallery</small></h1>
+	<a class="button" href="/">Live view</a>
+</header>
+<div class="lane" aria-hidden="true"></div>
+
+<main class="solo">
+	<section id="gallery" class="gallery" aria-labelledby="gal-h">
+		<div class="gal-head">
+			<h2 id="gal-h" class="sign-h">Gallery</h2>
+			<div class="gal-filters">
+				<label>Day <select id="gal-day"></select></label>
+				<label>From <select id="gal-from"></select></label>
+				<label>To <select id="gal-to"></select></label>
+				<label>Speed <select id="gal-speed"><option value="0">All speeds</option></select></label>
+				<label>Way <select id="gal-dir"><option value="">Both ways</option><option value="L→R">→ Left to right</option><option value="R→L">← Right to left</option></select></label>
+				<label>Per page <select id="gal-per"><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
+			</div>
+		</div>
+		<p id="gal-empty" class="muted" hidden>No pictures match.</p>
+		<ol id="gal-list" class="dets gallery-grid"></ol>
+		<div class="gal-pager">
+			<button type="button" id="gal-prev" class="small" disabled>Previous</button>
+			<span id="gal-count" class="muted"></span>
+			<button type="button" id="gal-next" class="small" disabled>Next</button>
+		</div>
+	</section>
+</main>
+
+<script src="/static/cards.js"></script>
+<script src="/static/gallery.js"></script>
+</body>
+</html>
