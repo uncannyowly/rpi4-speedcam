@@ -26,6 +26,7 @@ from .weather import WEATHER_LABELS
 
 STATIC = Path(__file__).parent / "static"
 IMAGE = {"width": MAIN_SIZE[0], "height": MAIN_SIZE[1]}
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 RESTART = ["sudo", "-n", "systemctl", "restart", "--no-block", "speedcam"]
@@ -210,6 +211,24 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 		buf = io.BytesIO()
 		img.save(buf, "JPEG", quality=88)
 		return Response(buf.getvalue(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+
+	@app.get("/reminder/<path:p>")
+	def reminder(p):
+		"""A printable Word reminder for a listed pass: sign, stamped picture, friendly message."""
+		path = safe_join(str(rt.store.data_dir), p)
+		if path is None or not p.startswith("snaps/") or not os.path.isfile(path):
+			abort(404)
+		row = rt.store.find(p)
+		passed = pass_from_row(row) if row is not None else None
+		if passed is None:
+			abort(404)
+		from .reminder import file_name, reminder_docx
+		try:
+			data = reminder_docx(Path(path), passed, rt.cfg.settings)
+		except OSError:
+			abort(404)  # the picture went away (or broke) between the check and the read
+		return Response(data, mimetype=DOCX, headers={"Cache-Control": "no-store",
+			"Content-Disposition": f"attachment; filename={file_name(passed)}"})
 
 	@app.get("/site/<path:p>")
 	def site(p):

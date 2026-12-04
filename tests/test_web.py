@@ -331,3 +331,50 @@ def test_checks_through_the_api(client, rt):
 	assert client.get("/api/detections").json[0]["speed"] == "29.0"
 	r = client.post("/api/config", json={"edit_cal_check": {"index": 3, "use": True}})
 	assert r.status_code == 400 and "no such" in r.json["error"].lower()
+
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def test_reminder_downloads_a_word_file(client, rt):
+	import io
+	import zipfile
+	row = rt.store.add(det(), "mph")
+	raw = (rt.store.data_dir / row["snapshot"]).read_bytes()
+	r = client.get("/reminder/" + row["snapshot"])
+	assert r.status_code == 200 and r.mimetype == DOCX
+	assert r.headers["Content-Disposition"] == "attachment; filename=speed-reminder-2026-12-03-1200.docx"
+	assert r.headers["Cache-Control"] == "no-store"
+	assert "word/document.xml" in zipfile.ZipFile(io.BytesIO(r.data)).namelist()
+	assert (rt.store.data_dir / row["snapshot"]).read_bytes() == raw  # the saved snapshot stays clean
+
+
+def test_reminder_refuses_what_it_cant_show(client, rt):
+	import shutil
+	assert client.get("/reminder/snaps/../config.json").status_code == 404
+	assert client.get("/reminder/snaps/2026-01-01/missing.jpg").status_code == 404
+	listed = rt.store.add(det(second=1, track_id=1), "mph")
+	unlisted = rt.store.data_dir / "snaps" / "2026-12-03" / "unlisted.jpg"
+	shutil.copy(rt.store.data_dir / listed["snapshot"], unlisted)
+	assert client.get("/reminder/snaps/2026-12-03/unlisted.jpg").status_code == 404  # not a pass in the list
+	gone = rt.store.add(det(second=2, track_id=2), "mph")
+	(rt.store.data_dir / gone["snapshot"]).unlink()  # the nightly cleanup took the picture
+	assert client.get("/reminder/" + gone["snapshot"]).status_code == 404
+
+
+def test_reminder_uses_corrected_speeds(client, rt, monkeypatch):
+	import speedcam.reminder as reminder
+	seen = []
+	real = reminder.car_picture
+	monkeypatch.setattr(reminder, "car_picture", lambda snap, p, unit: seen.append(p) or real(snap, p, unit))
+	row = rt.store.add(det(mps=20 / 2.2369363), "mph")  # 20 mph L→R
+	assert client.post("/api/config", json={"add_cal_check": {"date": "2026-12-01", "driven": 18, "measured": 20,
+		"unit": "mph", "direction": "L→R"}}).status_code == 200
+	assert client.get("/reminder/" + row["snapshot"]).status_code == 200
+	assert seen[0].mps * 2.2369363 == pytest.approx(18, abs=0.01)
+
+
+def test_over_limit_rows_offer_the_reminder():
+	from pathlib import Path
+	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
+	assert '"/reminder/" + row.snapshot' in js and '"Print reminder"' in js and ".download" in js

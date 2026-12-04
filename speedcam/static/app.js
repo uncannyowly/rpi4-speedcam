@@ -446,11 +446,16 @@ function detItem(row, isNew) {
 	const line = el("div", "pass-line");
 	const shown = toShown(Number(row.speed_mps));
 	line.append(el("span", "plate", shown), el("span", "unit", unitNow()), el("span", "dir", ARROWS[row.direction] || row.direction));
+	let remind = null;
 	if (cfg && row.confidence === "ok" && shown > cfg.limit) {
 		const dia = el("span", "dia");
 		dia.title = `${shown - cfg.limit} over the limit`;
 		dia.append(el("i", "", `+${shown - cfg.limit}`));
 		line.append(dia);
+		remind = el("a", "remind", "Print reminder"); // a one-page Word file to hand to the driver
+		remind.href = "/reminder/" + row.snapshot;
+		remind.download = ""; // the Pi names the file
+		remind.title = "Download a friendly speed reminder with this picture, to print and hand to the driver";
 	}
 	info.append(line, el("div", "pass-when", fmtTime(row.time)));
 	const cond = conditions(row);
@@ -461,6 +466,7 @@ function detItem(row, isNew) {
 		info.append(range);
 	}
 	if (row.confidence === "low") info.append(el("span", "tag", "low confidence"));
+	if (remind) info.append(remind);
 	li.append(a, info);
 	return li;
 }

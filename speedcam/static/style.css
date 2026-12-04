@@ -280,6 +280,8 @@ aside { min-width: 0; }
 .pass-cond { font-size: 13px; color: var(--text); }
 .range { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tag { display: inline-block; font-size: 11px; color: var(--yellow); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-top: 2px; }
+.remind { display: block; width: fit-content; margin-top: 5px; font-size: 12px; font-weight: 700; color: var(--yellow); border: 1px solid currentColor; border-radius: 4px; padding: 1px 7px; text-decoration: none; }
+.remind:hover { background: var(--yellow); color: #111; }
 .dets li.new { animation: flash 1.2s ease-out; }
 @keyframes flash { from { background: rgba(242, 194, 0, .22); } to { background: transparent; } }
 

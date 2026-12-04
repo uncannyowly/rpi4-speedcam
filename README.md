@@ -17,6 +17,13 @@ corners: average speed (top left), max and min (top right), date and time (botto
 and weather (bottom right). The report's pictures carry the same corners; the saved
 snapshots themselves stay clean.
 
+A pass over the limit also gets a **Print reminder** link. It downloads a one-page Word
+file to print and hand to the driver: a SPEED LIMIT sign (the limit from Settings), the
+car's picture cropped around it with the same corner numbers, and "Friendly reminder: the
+speed limit is 25 mph in residential neighborhoods. There are children with special needs
+in this area. Thanks!" The file is made when you click and isn't saved on the Pi; edit it
+in Word before printing if you like. Only passes still in the recent list have the link.
+
 The header's LED readout shows today's average speed. When a car passes it shows that
 car's speed for 3 seconds ("YOUR SPEED"), red with a flashing SLOW DOWN if it was over
 the limit, like a radar sign. Behind it, MIN SPEED (left) is today's slowest car (its
