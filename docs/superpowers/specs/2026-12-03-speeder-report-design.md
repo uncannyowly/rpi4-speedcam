@@ -138,8 +138,8 @@ a half second); each also shows that pass's half-second peak ("peaked at 47"). C
 call.
 
 Contents, top to bottom:
-1. **Header:** street name (setting `street_name`, default "Our street"), date range,
-   posted limit.
+1. **Header:** the site title (setting `site_title`, default "Golden Eagle Speed Cam"),
+   date range, posted limit.
 2. **Headline:** vehicles counted; percent over the limit; percent 10 or more over; the
    speed 85% of drivers stayed at or under (85th percentile, nearest-rank); average speed;
    top speed with its date, time, daypart and weather; low-confidence passes left out.
@@ -171,13 +171,20 @@ Print / Save as PDF, Download weekly image, and Publish now with the last publis
 The print stylesheet switches to a light page (black on white, borders kept) so it prints
 well.
 
-**Public site** (static, built into `~/speedcam/data/site/`):
+**Public site** (static, built into `~/speedcam/data/site/`), served at
+**https://uncannyowly.com/speeders/** for now and later at **goldeneaglespeedcam.com**
+(Seth's decision; he will set up the custom domain's proxy himself):
 - `index.html`: last 7 days. `30-days.html`: last 30 days. `month/YYYY-MM.html`: one per
   month that has data, linked from an archive list. `week/YYYY-Www.png` plus
   `week/latest.png`: weekly images. `img/`: crops. `fonts/`, `style.css`.
+- Every link and asset URL is relative (`style.css`, `../style.css`, `img/...`), so the
+  same files work under `/speeders/` and at the root of the future domain.
+- Page title "Golden Eagle Speed Cam" (setting `site_title`, Claude's call from the
+  domain name).
 - No JavaScript at all (also immune to Cloudflare Rocket Loader on uncannyowly.com).
-- `<meta name="robots" content="noindex">` and a `robots.txt` that disallows everything:
-  it is for neighbors with the link, not search engines.
+- `<meta name="robots" content="noindex">` plus an `X-Robots-Tag: noindex` header: it is
+  for neighbors with the link, not search engines. A `robots.txt` that disallows
+  everything is included for the future domain root (crawlers ignore it under a path).
 - Dark A+B style, same as the Pi page.
 
 **Weekly image:** a 1200x675 PNG drawn with Pillow: title sign, week dates, vehicles,
@@ -195,23 +202,37 @@ publish will then publish an empty report).
 
 ### 4. The web server container (on mrbubbles)
 
-- Folder: `/storage/RAIDMain/.configs/speedcam-web/site` (next to the other stacks).
-- The Pi's public key goes in the existing account's `authorized_keys` with
-  `restrict,command="rrsync -wo /storage/RAIDMain/.configs/speedcam-web/site"`, so the
-  key can only write into that folder (no shell, no forwarding, no reads).
+- Folder: `/srv/speedcam-web/` on mrbubbles' root disk (compose file, nginx.conf,
+  `site/`). Not on `/storage`: that is the mergerfs pool whose stale bind mounts broke
+  the Mellow container.
+- Uploads come in through a dedicated account `speedcam-pub` (no sudo, not in the docker
+  group, password locked, shell `/bin/sh` so sshd can run the forced command). Its only
+  key is the Pi's, with
+  `restrict,command="/usr/bin/rrsync -wo /srv/speedcam-web/site"`, so the key can only
+  write into that folder (no shell, no forwarding, no reads).
 - Image: `nginxinc/nginx-unprivileged` (pinned version, alpine). `read_only: true`,
   tmpfs for `/tmp`, runs as uid 101, `cap_drop: [ALL]`,
   `security_opt: [no-new-privileges:true]`, memory/CPU/pids limits, the site folder
-  mounted read-only, no published host ports (joins the proxy's Docker network).
+  mounted read-only. Its own Docker network (not shared with Ghost or anything else);
+  published on host port **8095** (free; Seth's proxy reaches its other services the
+  same way, by host IP and port).
 - nginx config: GET/HEAD only, `server_tokens off`, no autoindex, dotfiles denied, rate
   limit per IP, headers: `Content-Security-Policy: default-src 'none'; img-src 'self';
   style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none';
   frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy:
   no-referrer`, `X-Robots-Tag: noindex`, short cache on HTML, long on images and fonts.
-- Lives in the repo as `deploy/web/` (compose file, nginx.conf, README with setup steps).
-  Deployed with plain `docker compose` like the codex-relay stack, or as a Portainer stack.
-- Seth points his reverse proxy (cloudflared tunnel on mrbubbles) at the container and
-  picks the hostname (for example `speed.uncannyowly.com`).
+- Lives in the repo as `deploy/web/` (compose file, nginx.conf, the proxy snippet, README
+  with setup steps). Deployed with plain `docker compose` like the codex-relay stack.
+- **The /speeders path on uncannyowly.com (Claude sets it up, temporary):** Seth's reverse
+  proxy is the SWAG container `letsencrypt` (config in
+  `/storage/RAIDMain/.configs/revprox`). Its uncannyowly.com server block already includes
+  `/config/nginx/proxy-confs/*.subfolder.conf`, so the route is one new file,
+  `proxy-confs/speeders.subfolder.conf`: `location = /speeders` redirects to `/speeders/`,
+  and `location ^~ /speeders/` proxies to `http://192.168.1.101:8095/` (the trailing slash
+  strips the prefix). The main config is not edited. A fixed IP and port means nginx
+  never fails to start if the container is down; only /speeders returns an error. Apply
+  with `docker exec letsencrypt nginx -t` and only then `nginx -s reload`. Removing the
+  route is deleting that file and reloading.
 
 ### 5. The new live page (A + B)
 
@@ -264,21 +285,22 @@ Same functions and controls as today, new look, matching the approved mockup
 Seth's answer: **Claude sets up mrbubbles.** Order:
 1. Test publishing end to end locally first: the site builder into a temp folder, rsync
    into a throwaway target, the nginx container serving it on the desktop.
-2. On mrbubbles: create a dedicated upload account (`speedcam-pub`, no sudo, not in the
-   docker group, no password, home outside the RAID config tree) whose only key is the
-   Pi's, with `restrict,command="rrsync -wo <site folder>"`. The site folder is owned by
-   that account and readable by the container's uid 101 (group or world read).
-3. Start the container with `docker compose` in
-   `/storage/RAIDMain/.configs/speedcam-web/`, on the same Docker network as the
-   `cloudflared` container, no host ports. Check it from inside that network.
-4. First real publish from the Pi with "Publish now"; confirm the page loads through the
-   container.
-5. The nightly publish stays off until Seth has seen the page; Seth adds the public
-   hostname to his tunnel and turns publishing on (or tells Claude to).
+2. On mrbubbles: create the `speedcam-pub` account and `/srv/speedcam-web/site` (owned by
+   that account, world-readable so the container's uid 101 can serve it). Install the
+   Pi's key as the account's only key, acting as that account (mrbubbles' sudo root lacks
+   CAP_DAC_OVERRIDE and cannot write into another user's home). Prove from the Pi that the
+   key can upload, cannot open a shell, and cannot download.
+3. Start the container with `docker compose` in `/srv/speedcam-web/`. Check it on
+   port 8095: GET works, POST is refused, dotfiles are refused, headers are present.
+4. Add `speeders.subfolder.conf` to the proxy, `nginx -t`, reload, and check
+   https://uncannyowly.com/speeders/ end to end.
+5. First real publish from the Pi with "Publish now"; confirm the page loads at
+   uncannyowly.com/speeders.
+6. The nightly publish stays off until Seth has seen the page; Seth turns it on (or tells
+   Claude to).
 
 ## Open (Seth's, not blocking the build)
 
-- The public hostname.
-- The street name shown on the report (setting; default "Our street").
+- The goldeneaglespeedcam.com proxy (Seth, later). The site needs no changes for it.
 - Creating the non-admin HA user and token (or letting Claude do it).
 - The first calibration check drive.
