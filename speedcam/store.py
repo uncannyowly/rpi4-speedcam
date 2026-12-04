@@ -5,13 +5,17 @@ import csv
 import os
 import shutil
 import threading
+from array import array
 from collections import deque
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 
 import cv2
 
+from .config import Settings
 from .geometry import MPS_TO
+from .rules import is_speeder, is_vehicle
 
 def system_boot_time(stat_path="/proc/stat") -> datetime:
 	"""When the Pi booted (local time), from the kernel's btime; now if unreadable."""
@@ -30,6 +34,32 @@ CONTEXT = ("weather", "temp", "temp_unit", "daypart")  # filled by Runtime.pass_
 RECENT_MAX = 200
 
 
+@dataclass(frozen=True)
+class _Pass:
+	"""The bits of a logged pass the signs and counters need."""
+	time: datetime
+	mps: float
+	lo: float  # slowest half second, m/s
+	hi: float  # fastest half second, m/s
+	confident: bool
+
+
+def _parse(row: dict, lo: float | None = None, hi: float | None = None) -> _Pass | None:
+	"""lo/hi: exact per-pass min/peak in m/s when known; rows read back from the CSV carry
+	them in the display unit at 0.1 resolution. None for a damaged row."""
+	try:
+		t = datetime.fromisoformat(row["time"])
+		mps = float(row["speed_mps"])
+		k = MPS_TO.get(row.get("unit"), 0)
+		if lo is None:
+			lo = float(row["speed_min"]) / k if row.get("speed_min") and k else mps
+		if hi is None:
+			hi = float(row["speed_max"]) / k if row.get("speed_max") and k else mps
+	except (KeyError, TypeError, ValueError):
+		return None  # a damaged CSV line doesn't stop the camera
+	return _Pass(t, mps, lo, hi, row.get("confidence") == "ok")
+
+
 class DetectionStore:
 	def __init__(self, data_dir: Path, keep: int = 5000, boot_time: datetime | None = None):
 		self.data_dir = Path(data_dir)
@@ -39,6 +69,7 @@ class DetectionStore:
 		(self.data_dir / "snaps").mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
 		self._recent: deque[dict] = deque(maxlen=RECENT_MAX)
+		self._rules = Settings()
 		self._reset_tallies()
 		if self.csv_path.exists():
 			with open(self.csv_path, newline="", encoding="utf-8") as f:
@@ -47,9 +78,14 @@ class DetectionStore:
 				header = reader.fieldnames
 			if header != COLUMNS:
 				self._rewrite(rows)  # older log: add the new columns so appended rows line up
+			passes = [p for p in map(_parse, rows) if p is not None]
+			last_day = max((p.time.date() for p in passes), default=None)
 			for row in rows:
 				self._recent.append(row)
-				self._tally(row)
+			for p in passes:
+				if last_day is not None and (last_day - p.time.date()).days <= 1:
+					self._days.setdefault(p.time.date(), []).append(p)  # the signs only need today
+				self._count_since_boot(p)
 		self._snaps = sorted(p.relative_to(self.data_dir).as_posix() for p in (self.data_dir / "snaps").rglob("*.jpg"))
 
 	def _rewrite(self, rows: list[dict]) -> None:
@@ -93,7 +129,10 @@ class DetectionStore:
 					w.writeheader()
 				w.writerow(row)
 			self._recent.append(row)
-			self._tally(row, lo, hi)
+			p = _parse(row, lo, hi)
+			if p is not None:
+				self._days.setdefault(p.time.date(), []).append(p)
+				self._count_since_boot(p)
 			self._snaps.append(snap)
 			while len(self._snaps) > self.keep:
 				old = self.data_dir / self._snaps.pop(0)
@@ -118,53 +157,49 @@ class DetectionStore:
 			self._reset_tallies()
 			return count
 
-	def _reset_tallies(self) -> None:
-		self._sum_mps, self._count = 0.0, 0  # confident passes only, for the signs
-		self._min_mps = self._max_mps = None
-		self._since_boot = 0  # every logged pass since the Pi booted
+	def set_rules(self, settings: Settings) -> None:
+		"""Speed limit and report floor for the signs and counters (the Runtime keeps this current)."""
+		with self._lock:
+			self._rules = settings
 
-	def _tally(self, row: dict, lo: float | None = None, hi: float | None = None) -> None:
-		"""lo/hi: exact per-pass min/peak in m/s when known; rows read back from the CSV
-		carry them in the display unit at 0.1 resolution."""
-		try:
-			if datetime.fromisoformat(row["time"]) >= self.boot_time:
-				self._since_boot += 1
-		except (KeyError, ValueError):
-			pass
-		if row.get("confidence") != "ok":
-			return
-		try:
-			mps = float(row["speed_mps"])
-		except (KeyError, ValueError):
-			return  # a damaged CSV line doesn't stop the camera
-		k = MPS_TO.get(row.get("unit"), 0)
-		if lo is None:
-			lo = float(row["speed_min"]) / k if row.get("speed_min") and k else mps
-		if hi is None:
-			hi = float(row["speed_max"]) / k if row.get("speed_max") and k else mps
-		self._sum_mps += mps
-		self._count += 1
-		self._min_mps = lo if self._min_mps is None else min(self._min_mps, lo)
-		self._max_mps = hi if self._max_mps is None else max(self._max_mps, hi)
+	def _reset_tallies(self) -> None:
+		self._days: dict[date, list[_Pass]] = {}  # recent days, for the signs
+		self._boot_mps = array("d")  # speed of every pass logged since the Pi booted
+
+	def _count_since_boot(self, p: _Pass) -> None:
+		if p.time >= self.boot_time:
+			self._boot_mps.append(p.mps)
 
 	def summary(self, now: datetime | None = None) -> dict:
-		"""Average, slowest and top speed (m/s) over every confident pass in the log, plus
-		how many vehicles were logged since the Pi booted."""
+		"""Today's average, slowest and top speed (m/s) over confident vehicles, today's speeders,
+		and vehicles since the Pi booted. Passes under the report floor are people walking or
+		cars parking and count for nothing."""
+		now = now or datetime.now()
 		r = lambda v: None if v is None else round(v, 3)
 		with self._lock:
+			s = self._rules
+			for d in [d for d in self._days if (now.date() - d).days > 1]:
+				del self._days[d]  # keep memory flat; yesterday stays in case the clock steps back
+			vehicles = [p for p in self._days.get(now.date(), []) if is_vehicle(p.mps, s)]
+			confident = [p for p in vehicles if p.confident]
+			speeders = sum(1 for p in confident if is_speeder(p.mps, s))
+			since_boot = sum(1 for m in self._boot_mps if m >= s.report_floor_mps)
 			return {
-				"count": self._count,
-				"avg_mps": r(self._sum_mps / self._count) if self._count else None,
-				"min_mps": r(self._min_mps),
-				"max_mps": r(self._max_mps),
-				"since_boot": self._since_boot,
-				"per_hour": self._per_hour(now or datetime.now()),
+				"count": len(confident),
+				"avg_mps": r(sum(p.mps for p in confident) / len(confident)) if confident else None,
+				"min_mps": r(min((p.lo for p in confident), default=None)),
+				"max_mps": r(max((p.hi for p in confident), default=None)),
+				"today_vehicles": len(vehicles),
+				"today_speeders": speeders,
+				"today_over_pct": round(100 * speeders / len(confident), 1) if confident else None,
+				"since_boot": since_boot,
+				"per_hour": self._per_hour(since_boot, now),
 				"boot_time": self.boot_time.isoformat(timespec="seconds"),
 			}
 
-	def _per_hour(self, now: datetime) -> float | None:
+	def _per_hour(self, since_boot: int, now: datetime) -> float | None:
 		hours = (now - self.boot_time).total_seconds() / 3600
-		return round(self._since_boot / hours, 1) if hours >= 0.1 else None  # too soon after boot to mean much
+		return round(since_boot / hours, 1) if hours >= 0.1 else None  # too soon after boot to mean much
 
 	def recent(self, n: int = 20) -> list[dict]:
 		with self._lock:

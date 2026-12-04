@@ -17,6 +17,7 @@ class Runtime:
 		self.config_path = Path(config_path)
 		self.store = store
 		self.weather = weather  # WeatherPoller, or None when Home Assistant isn't set up
+		self.store.set_rules(cfg.settings)
 		self.status = {"fps": 0.0, "objects": 0, "dropped": 0}
 		self._lock = threading.Lock()
 		self._frame = threading.Condition()
@@ -34,6 +35,7 @@ class Runtime:
 			new = apply_update(self.cfg, update)
 			save_config(new, self.config_path)
 			self.cfg = new
+			self.store.set_rules(new.settings)
 			self._version += 1
 			return new
 

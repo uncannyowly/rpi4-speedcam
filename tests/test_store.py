@@ -5,9 +5,13 @@ import cv2
 import pytest
 import numpy as np
 
+from speedcam.config import Settings
 from speedcam.pipeline import Detection
 from speedcam.speed import SpeedResult
 from speedcam.store import DetectionStore
+
+
+NOW = datetime(2026, 12, 3, 13, 0)  # det() logs at 2026-12-03 12:00
 
 
 def det(second=0, track_id=1, mps=5.0, low=False):
@@ -94,13 +98,13 @@ def test_clear_removes_log_and_snapshots(tmp_path):
 
 def test_summary_averages_confident_passes(tmp_path):
 	store = DetectionStore(tmp_path)
-	stats = lambda: {k: store.summary()[k] for k in ("count", "avg_mps", "min_mps", "max_mps")}
+	stats = lambda: {k: store.summary(now=NOW)[k] for k in ("count", "avg_mps", "min_mps", "max_mps")}
 	assert stats() == {"count": 0, "avg_mps": None, "min_mps": None, "max_mps": None}
 	store.add(det(second=0, track_id=0, mps=5.0), "mph")
 	store.add(det(second=1, track_id=1, mps=7.0), "mph")
 	store.add(det(second=2, track_id=2, mps=20.0, low=True), "mph")  # wobbly reading, left out
 	assert stats() == {"count": 2, "avg_mps": 6.0, "min_mps": 5.0, "max_mps": 7.0}
-	assert DetectionStore(tmp_path).summary()["avg_mps"] == 6.0  # survives restart
+	assert DetectionStore(tmp_path).summary(now=NOW)["avg_mps"] == 6.0  # survives restart
 	store.clear()
 	assert stats() == {"count": 0, "avg_mps": None, "min_mps": None, "max_mps": None}
 
@@ -110,9 +114,9 @@ def test_summary_min_and_top_use_per_pass_extremes(tmp_path):
 	for s, (mps, lo, hi) in enumerate([(5.0, 4.0, 6.0), (8.0, 7.5, 9.5)]):
 		d = det(second=s, track_id=s)
 		store.add(Detection(d.time, d.track_id, SpeedResult(mps, 1, 40, 700.0, 0.99, False, min_mps=lo, max_mps=hi), d.label, d.snapshot, d.bbox), "mph")
-	s = store.summary()
+	s = store.summary(now=NOW)
 	assert s["min_mps"] == pytest.approx(4.0) and s["max_mps"] == pytest.approx(9.5)
-	again = DetectionStore(tmp_path).summary()  # rebuilt from the CSV (0.1 mph resolution)
+	again = DetectionStore(tmp_path).summary(now=NOW)  # rebuilt from the CSV (0.1 mph resolution)
 	assert again["min_mps"] == pytest.approx(4.0, abs=0.03) and again["max_mps"] == pytest.approx(9.5, abs=0.03)
 
 
@@ -134,7 +138,7 @@ def test_old_csv_header_upgraded(tmp_path):
 	assert len(rows) == 2
 	assert rows[0]["speed"] == "11.2" and rows[0]["speed_min"] == ""
 	assert rows[1]["speed_max"] == "11.2"
-	assert store.summary()["count"] == 2
+	assert store.summary(now=NOW)["count"] == 2
 
 
 def test_ten_column_log_gains_context_columns(tmp_path):
@@ -156,12 +160,12 @@ def test_vehicles_since_boot(tmp_path):
 	store.add(det(second=0, track_id=0), "mph")  # logged before this boot
 	store.add(det(second=5, track_id=5), "mph")
 	store.add(det(second=9, track_id=9, low=True), "mph")  # wobbly speed, still a vehicle
-	s = store.summary()
+	s = store.summary(now=NOW)
 	assert s["since_boot"] == 2
 	assert s["boot_time"] == "2026-12-03T12:00:01"
-	assert DetectionStore(tmp_path, boot_time=boot).summary()["since_boot"] == 2  # app restart, same boot
+	assert DetectionStore(tmp_path, boot_time=boot).summary(now=NOW)["since_boot"] == 2  # app restart, same boot
 	store.clear()
-	assert store.summary()["since_boot"] == 0
+	assert store.summary(now=NOW)["since_boot"] == 0
 
 
 def test_system_boot_time_reads_proc_stat(tmp_path):
@@ -178,3 +182,37 @@ def test_vehicles_per_hour_since_boot(tmp_path):
 		store.add(det(second=10 + s, track_id=s), "mph")
 	assert store.summary(now=datetime(2026, 12, 3, 14, 0, 0))["per_hour"] == 3.0  # 6 in 2 hours
 	assert store.summary(now=datetime(2026, 12, 3, 12, 5, 0))["per_hour"] is None  # too soon to say
+
+
+def test_summary_is_today_only(tmp_path):
+	store = DetectionStore(tmp_path)
+	store.add(det(second=0, track_id=0, mps=5.0), "mph")
+	s = store.summary(now=datetime(2026, 12, 4, 9, 0))
+	assert s["count"] == 0 and s["avg_mps"] is None and s["today_vehicles"] == 0
+
+
+def test_floor_excludes_slow_movers(tmp_path):
+	boot = datetime(2026, 12, 3, 11, 0)
+	store = DetectionStore(tmp_path, boot_time=boot)
+	store.add(det(second=0, track_id=0, mps=1.0), "mph")  # 2.2 mph: someone walking
+	store.add(det(second=1, track_id=1, mps=5.0), "mph")
+	s = store.summary(now=NOW)
+	assert s["count"] == 1 and s["min_mps"] == 5.0 and s["since_boot"] == 1 and s["today_vehicles"] == 1
+	again = DetectionStore(tmp_path, boot_time=boot).summary(now=NOW)  # rebuilt from the CSV
+	assert again["since_boot"] == 1 and again["count"] == 1
+
+
+def test_today_over_pct(tmp_path):
+	store = DetectionStore(tmp_path)
+	store.add(det(second=0, track_id=0, mps=5.0), "mph")  # 11 mph
+	store.add(det(second=1, track_id=1, mps=12.0), "mph")  # 27 mph, over 25
+	s = store.summary(now=NOW)
+	assert s["today_speeders"] == 1 and s["today_over_pct"] == 50.0
+	assert DetectionStore(tmp_path).summary(now=NOW)["today_over_pct"] == 50.0
+
+
+def test_set_rules_moves_the_limit(tmp_path):
+	store = DetectionStore(tmp_path)
+	store.add(det(second=1, track_id=1, mps=12.0), "mph")  # 27 mph
+	store.set_rules(Settings(speed_limit_mps=13.4112))  # 30 mph limit
+	assert store.summary(now=NOW)["today_speeders"] == 0
