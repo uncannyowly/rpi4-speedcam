@@ -13,6 +13,8 @@ uploads over the web, or can reach the Pi.
 - `compose.yml`: the container. Read-only filesystem, non-root (uid 101), all Linux
   capabilities dropped, no privilege escalation, small memory, CPU and process limits,
   site and config mounted read-only, its own Docker network, host port 8095.
+- `nginx-main.conf`: nginx's main config, the image's own with 2 workers (instead of one
+  per CPU; mrbubbles has 16).
 - `nginx.conf`: GET and HEAD only; no directory listings; dotfiles hidden; a per-IP rate
   limit; strict Content-Security-Policy (no scripts at all), nosniff, no referrer,
   `X-Robots-Tag: noindex`; short caching for pages, long for pictures and fonts.
@@ -45,7 +47,7 @@ bind mounts once broke the Mellow container).
    `rrsync -wo` lets the key write into that folder and nothing else: no shell, no
    downloads, no other paths.
 
-3. The container: copy `compose.yml` and `nginx.conf` to `/srv/speedcam-web/`, then
+3. The container: copy `compose.yml`, `nginx.conf` and `nginx-main.conf` to `/srv/speedcam-web/`, then
 
        cd /srv/speedcam-web && docker compose up -d
 
