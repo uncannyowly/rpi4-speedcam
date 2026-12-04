@@ -208,19 +208,76 @@ async function loadWeatherStatus() {
 	}
 }
 
-// ---------- calibration check ----------
+// ---------- calibration checks ----------
+const WAYS = ["L→R", "R→L"];
+
+function offBy(measured, driven) {
+	const pct = Math.round(Math.abs(measured / driven - 1) * 100);
+	return pct === 0 ? "right on" : `${pct}% ${measured > driven ? "high" : "low"}`;
+}
+
 function fillCalCheck() {
-	const c = cfg.cal_check;
-	$("cc-current").textContent = c
-		? `Last check ${c.date}: drove ${c.driven} ${c.unit}, the camera read ${c.measured} ${c.unit}.`
-		: "Not checked yet.";
+	const corr = cfg.corrections || {};
+	$("cc-current").replaceChildren(...WAYS.map((w) => {
+		const c = corr[w];
+		if (!c) return el("p", "note", `${w}: not corrected yet.`);
+		const drives = `${c.drives} drive${c.drives === 1 ? "" : "s"}`;
+		return el("p", "note", `${w}: the camera reads ${offBy(1, c.factor)}, corrected from ${drives}.`);
+	}));
+	const list = $("cc-list");
+	list.replaceChildren();
+	cfg.cal_checks.map((c, i) => [c, i]).reverse().forEach(([c, i]) => list.append(checkItem(c, i))); // newest first
 	if (!$("cc-date").value) $("cc-date").value = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
+}
+
+function checkItem(c, i) {
+	const li = el("li", "cc-item" + (c.use ? "" : " off"));
+	const way = c.direction || "way not recorded";
+	li.append(el("span", "cc-what",
+		`${c.date}, ${way}: drove ${c.driven} ${c.unit}, the camera read ${c.measured} ${c.unit} (${offBy(c.measured, c.driven)})`));
+	if (!c.direction) {
+		const pick = el("select");
+		const ask = new Option("Which way? Needed to use it", "", true, true);
+		ask.disabled = true;
+		pick.append(ask, ...WAYS.map((w) => new Option(w, w)));
+		pick.onchange = () => editCheck(i, { direction: pick.value }, `Check from ${c.date} marked ${pick.value}. Tick Use to correct speeds with it.`);
+		li.append(pick);
+	} else {
+		const label = el("label", "check");
+		const box = el("input");
+		box.type = "checkbox";
+		box.checked = c.use;
+		box.onchange = () => editCheck(i, { use: box.checked },
+			box.checked ? "Check switched on: speeds are corrected with it." : "Check switched off: it no longer corrects speeds.");
+		label.append(box, "Use");
+		li.append(label);
+	}
+	return li;
+}
+
+async function checksChanged() {
+	fillCalCheck();
+	try { // the recent passes are shown with the new correction
+		const rows = await (await fetch("/api/detections?n=50")).json();
+		emptyList();
+		rows.reverse().forEach((r) => addDetection(r, false));
+	} catch (err) { /* the list catches up with the next pass */ }
+}
+
+async function editCheck(index, change, okText) {
+	if (await post({ edit_cal_check: { index, ...change } }, okText)) checksChanged();
+	else fillCalCheck(); // put the switch back
 }
 
 $("cc-form").onsubmit = async (e) => {
 	e.preventDefault();
-	const cal_check = { date: $("cc-date").value, driven: Number($("cc-driven").value), measured: Number($("cc-measured").value), unit: cfg.settings.unit };
-	if (await post({ cal_check }, "Calibration check saved. The report shows it.")) fillCalCheck();
+	const add_cal_check = { date: $("cc-date").value, direction: $("cc-direction").value,
+		driven: Number($("cc-driven").value), measured: Number($("cc-measured").value), unit: cfg.settings.unit };
+	if (await post({ add_cal_check }, "Check saved. Speeds are corrected with it.")) {
+		$("cc-driven").value = "";
+		$("cc-measured").value = "";
+		checksChanged();
+	}
 };
 
 // ---------- server ----------

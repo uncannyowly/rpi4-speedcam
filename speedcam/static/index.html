@@ -139,10 +139,17 @@
 
 		<form id="cc-form" class="panel" hidden>
 			<h2 class="sign-h">Calibration check</h2>
-			<p class="muted note">Drive past at a steady speed shown on a GPS app, then record what you drove and what the camera read. The report shows the latest check.</p>
-			<p id="cc-current" class="note">Not checked yet.</p>
+			<p class="muted note">Drive past at a steady speed shown on a GPS app, ideally 25 to 30 mph, then record which way you drove, what you drove and what the camera read. Every check is kept; speeds are corrected by the average of the checks you use, for each direction.</p>
+			<div id="cc-current" class="note">Not corrected yet.</div>
 			<div class="row">
 				<label>Date <input id="cc-date" type="date" required></label>
+				<label>Which way did you drive?
+					<select id="cc-direction" required>
+						<option value="" selected disabled>Pick one</option>
+						<option value="L→R">L→R (left to right)</option>
+						<option value="R→L">R→L (right to left)</option>
+					</select>
+				</label>
 				<label><span>I drove (<span class="set-unit-text">mph</span>)</span> <input id="cc-driven" type="number" min="1" max="200" step="any" required></label>
 				<label><span>The camera read (<span class="set-unit-text">mph</span>)</span> <input id="cc-measured" type="number" min="1" max="200" step="any" required></label>
 			</div>
@@ -150,6 +157,7 @@
 				<button type="submit" class="primary">Save check</button>
 				<button type="button" class="cancel">Close</button>
 			</div>
+			<ul id="cc-list" class="cc-list"></ul>
 		</form>
 
 		<section id="pi-panel" class="panel" hidden>

@@ -244,6 +244,10 @@ input, select {
 input[type="range"] { padding: 0; }
 input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); }
 .note { font-size: 13px; margin: 10px 0 0; }
+.cc-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.cc-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+	padding: 6px 10px; border: 2px solid var(--line); border-radius: 6px; font-size: 13px; }
+.cc-item.off .cc-what { color: var(--muted); }
 .msg { min-height: 1.45em; margin: 10px 0 0; }
 .msg.error { color: #ff8a80; }
 .msg.ok { color: var(--ok); }

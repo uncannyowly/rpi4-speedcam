@@ -318,3 +318,16 @@ def test_thumbnails_open_the_stamped_view():
 	from pathlib import Path
 	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
 	assert 'a.href = "/view/" + row.snapshot' in js
+
+
+def test_checks_through_the_api(client, rt):
+	from tests.test_store import det
+	rt.store.add(det(second=1, track_id=1, mps=29 / 2.2369363), "mph")  # 29 mph L→R
+	r = client.post("/api/config", json={"add_cal_check": {"date": "2026-12-01", "driven": 25, "measured": 27, "unit": "mph", "direction": "L→R"}})
+	assert r.status_code == 200 and r.json["corrections"] == {"L→R": {"factor": pytest.approx(25 / 27), "drives": 1}}
+	assert client.get("/api/detections").json[0]["speed"] == "26.9"  # the page's rows follow the correction
+	r = client.post("/api/config", json={"edit_cal_check": {"index": 0, "use": False}})
+	assert r.json["corrections"] == {} and r.json["cal_checks"][0]["use"] is False
+	assert client.get("/api/detections").json[0]["speed"] == "29.0"
+	r = client.post("/api/config", json={"edit_cal_check": {"index": 3, "use": True}})
+	assert r.status_code == 400 and "no such" in r.json["error"].lower()
