@@ -394,3 +394,77 @@ def test_find_falls_back_to_the_log(tmp_path, monkeypatch):
 	assert found is not None and float(found["speed_mps"]) == 5.0  # corrected like the page's rows
 	assert store.find("snaps/2026-12-03/nope.jpg") is None
 	assert store.find("snaps/not-a-day/x.jpg") is None
+
+
+class _ReadSpy:
+	"""Counts the bytes a file hands out, however it is read."""
+	def __init__(self, f, counter):
+		self._f, self._n = f, counter
+	def __enter__(self):
+		return self
+	def __exit__(self, *a):
+		self._f.close()
+	def __iter__(self):
+		for line in self._f:
+			self._n[0] += len(line)
+			yield line
+	def read(self, *a):
+		data = self._f.read(*a)
+		self._n[0] += len(data)
+		return data
+	def readline(self, *a):
+		data = self._f.readline(*a)
+		self._n[0] += len(data)
+		return data
+	def __getattr__(self, name):
+		return getattr(self._f, name)
+
+
+def test_day_rows_reads_only_that_day_once_indexed(tmp_path, monkeypatch):
+	"""The log is kept forever; a gallery click must not re-read all of it inside the camera process."""
+	import builtins
+	import speedcam.store as store_mod
+	from speedcam.store import COLUMNS
+	line = ",".join(DetectionStore(tmp_path / "template").add(det(), "mph").values())
+	(tmp_path / "data").mkdir()
+	with open(tmp_path / "data" / "detections.csv", "w", encoding="utf-8") as f:
+		f.write(",".join(COLUMNS) + "\r\n")
+		for i in range(5000):  # a long history before the day asked for
+			f.write("2026-11-01" + line[10:] + "\r\n")
+	store = DetectionStore(tmp_path / "data")
+	store.add(det(), "mph")
+	store.add(det(second=5, track_id=5), "mph")
+	store.day_rows(date(2026, 12, 3))  # the first call indexes the log once
+	counter = [0]
+	real_open = builtins.open
+	def spy_open(path, *a, **kw):
+		f = real_open(path, *a, **kw)
+		return _ReadSpy(f, counter) if str(path) == str(store.csv_path) else f
+	monkeypatch.setattr(store_mod, "open", spy_open, raising=False)
+	rows = store.day_rows(date(2026, 12, 3))
+	assert [r["time"] for r in rows] == ["2026-12-03T12:00:00", "2026-12-03T12:00:05"]
+	assert counter[0] < 20_000, counter[0]  # the whole log is ~1 MB
+	store.add(det(second=9, track_id=9), "mph")  # appended after the index was built
+	assert [r["time"][11:] for r in store.day_rows(date(2026, 12, 3))] == ["12:00:00", "12:00:05", "12:00:09"]
+
+
+def test_day_rows_skips_a_line_still_being_written(tmp_path):
+	store = DetectionStore(tmp_path)
+	row = store.add(det(), "mph")
+	whole = ",".join(row.values())
+	with open(store.csv_path, "a", encoding="utf-8") as f:
+		f.write(whole.replace("12:00:00", "12:00:07")[:-2])  # every field there, the last one cut short, no line end
+	assert [r["time"] for r in store.day_rows(date(2026, 12, 3))] == ["2026-12-03T12:00:00"]
+	with open(store.csv_path, "a", encoding="utf-8") as f:
+		f.write(whole[-2:] + "\r\n")  # the camera finishes the line
+	assert [r["time"] for r in store.day_rows(date(2026, 12, 3))][-1] == "2026-12-03T12:00:07"
+
+
+def test_day_rows_follows_a_replaced_log(tmp_path):
+	store = DetectionStore(tmp_path)
+	store.add(det(), "mph")
+	store.add(det(second=1, track_id=2), "mph")
+	assert len(store.day_rows(date(2026, 12, 3))) == 2
+	lines = store.csv_path.read_text(encoding="utf-8").splitlines(True)
+	store.csv_path.write_text("".join(lines[:2]), encoding="utf-8")  # a restore from a shorter backup
+	assert len(store.day_rows(date(2026, 12, 3))) == 1

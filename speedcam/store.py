@@ -77,6 +77,9 @@ class DetectionStore:
 		self._recent: deque[dict] = deque(maxlen=RECENT_MAX)
 		self._rules = Settings()
 		self._factors: dict[str, float] = {}  # direction -> speed correction (the Runtime keeps this current)
+		self._spans: dict[bytes, list[int]] = {}  # day (b"YYYY-MM-DD") -> [first byte, end byte] of its lines in the log
+		self._indexed_to = 0  # how much of the log the spans cover
+		self._index_lock = threading.Lock()  # not the store's lock: the camera's add() never waits on the gallery
 		self._reset_tallies()
 		if self.csv_path.exists():
 			with open(self.csv_path, newline="", encoding="utf-8-sig") as f:  # -sig: a spreadsheet save adds a BOM
@@ -248,20 +251,44 @@ class DetectionStore:
 		hours = (now - self.boot_time).total_seconds() / 3600
 		return round(since_boot / hours, 1) if hours >= 0.1 else None  # too soon after boot to mean much
 
+	def _index(self, f) -> None:
+		"""Extend the day spans over lines appended since the last call. The log is kept forever,
+		so reading it whole per gallery click would grow slower each month, inside the camera's
+		process. A line without its line end is still being written: it waits for the next call."""
+		size = os.fstat(f.fileno()).st_size
+		if size < self._indexed_to:  # the log was replaced by a shorter one (a restore): start over
+			self._spans, self._indexed_to = {}, 0
+		f.seek(self._indexed_to)
+		pos = self._indexed_to
+		for line in f:
+			if not line.endswith(b"\n"):
+				break
+			span = self._spans.get(line[:10])
+			if span is None:
+				self._spans[line[:10]] = [pos, pos + len(line)]
+			else:
+				span[1] = pos + len(line)
+			pos += len(line)
+		self._indexed_to = pos
+
 	def day_rows(self, day: date) -> list[dict]:
-		"""One day's logged rows, in log order. Lines are picked by their date before any parsing,
-		so a long log stays quick to search; a line the camera is still writing is skipped."""
-		prefix, out = day.isoformat(), []
+		"""One day's logged rows, in log order, reading only the part of the log that holds them."""
+		prefix = day.isoformat()
 		try:
-			with open(self.csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:
-				header = next(csv.reader([f.readline()]), [])
-				lines = [line for line in f if line.startswith(prefix)]
+			with open(self.csv_path, "rb") as f:
+				header = next(csv.reader([f.readline().decode("utf-8-sig", "replace")]), [])
+				with self._index_lock:
+					self._index(f)
+					span = self._spans.get(prefix.encode())
+					if span is None:
+						return []
+					first, end = span
+				f.seek(first)
+				chunk = f.read(end - first).decode("utf-8", "replace")
 		except OSError:
 			return []
-		for fields in csv.reader(lines):
-			if len(fields) == len(header):
-				out.append({c: v for c, v in zip(header, fields)})
-		return out
+		lines = [line for line in chunk.splitlines(True) if line.startswith(prefix)]  # other days' lines between
+		return [dict(zip(header, fields)) for fields in csv.reader(lines) if len(fields) == len(header)]
 
 	def find(self, snapshot: str) -> dict | None:
 		"""The logged row for a snapshot, corrected like the page's rows: from the recent passes,
