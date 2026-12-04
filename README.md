@@ -23,7 +23,8 @@ car's picture cropped around it with the same corner numbers, and "Friendly remi
 speed limit is 25 mph in residential neighborhoods." with "Your estimated speed was: 47 mph"
 (the pass's average, as in the picture's corner) under it, then, after a blank line, "There
 are children with special needs in this area." and "Please do the right thing. Thanks!" on
-the next line. The file is made when you click and isn't saved on the Pi; edit it
+the next line. A small line at the bottom points to the public report
+(https://uncannyowly.com/speeders). The file is made when you click and isn't saved on the Pi; edit it
 in Word before printing if you like.
 
 Recent passes holds the last 25. Every pass that still has its picture is in the **Gallery**

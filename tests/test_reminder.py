@@ -24,6 +24,7 @@ CT = "{http://schemas.openxmlformats.org/package/2006/content-types}"
 MESSAGE = ("Friendly reminder: the speed limit is 25 mph in residential neighborhoods.\n"
 	"Your estimated speed was: 34 mph\n\n"
 	"There are children with special needs in this area.\nPlease do the right thing. Thanks!")
+FOOTER = "See our street's speed report: https://uncannyowly.com/speeders"
 
 
 def passed(bbox=(500, 400, 80, 60)):
@@ -98,8 +99,10 @@ def test_docx_parts_are_complete(snap):
 		text = "".join(e.text or "" if e.tag == W + "t" else "\n" for e in para.iter() if e.tag in (W + "t", W + "br"))
 		if text:
 			paras.append(text)
-	assert "\n\n".join(paras) == MESSAGE  # one paragraph per block, so the blank line is real spacing
-	assert len(paras) == 2
+	assert "\n\n".join(paras[:2]) == MESSAGE  # one paragraph per block, so the blank line is real spacing
+	assert paras[2:] == [FOOTER]
+	last = [para for para in doc.iter(W + "p") if "".join(t.text or "" for t in para.iter(W + "t")) == FOOTER][0]
+	assert {sz.get(W + "val") for sz in last.iter(W + "sz")} == {"28"}  # 14 pt: a footer line, not the message
 
 
 def test_file_name():

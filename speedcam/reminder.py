@@ -20,7 +20,8 @@ SIGN_FONT = Path(__file__).parent / "static" / "fonts" / "Overpass.ttf"  # model
 EMU = 914400  # per inch
 PHOTO_WIDTH = 1280
 SIGN_IN = (2.0, 2.5)
-PHOTO_BOX_IN = (7.0, 4.6)
+PHOTO_BOX_IN = (7.0, 4.3)
+REPORT_URL = "https://uncannyowly.com/speeders"  # the public speed report
 
 NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
 	'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
@@ -117,19 +118,21 @@ def _picture(rid: str, pid: int, name: str, w_in: float, h_in: float) -> str:
 		'</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')
 
 
-def _run(text: str, bold: bool = False) -> str:
-	"""Arial 20 pt; a line break in the text becomes a Word line break."""
-	props = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' + ("<w:b/>" if bold else "") + '<w:sz w:val="40"/></w:rPr>'
+def _run(text: str, bold: bool = False, pt: int = 20) -> str:
+	"""Arial; a line break in the text becomes a Word line break."""
+	props = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' + ("<w:b/>" if bold else "") + f'<w:sz w:val="{pt * 2}"/></w:rPr>'
 	return "<w:br/>".join(f'<w:r>{props}<w:t xml:space="preserve">{escape(line)}</w:t></w:r>' for line in text.split("\n"))
 
 
-def _para(body: str, after_twips: int) -> str:
-	return f'<w:p><w:pPr><w:spacing w:before="0" w:after="{after_twips}"/><w:jc w:val="center"/></w:pPr>{body}</w:p>'
+def _para(body: str, after_twips: int, before_twips: int = 0) -> str:
+	return (f'<w:p><w:pPr><w:spacing w:before="{before_twips}" w:after="{after_twips}"/><w:jc w:val="center"/></w:pPr>'
+		f"{body}</w:p>")
 
 
-def build_docx(sign: bytes, photo: bytes, photo_size: tuple[int, int], text: str) -> bytes:
-	"""One US Letter page: the sign, the car's picture fitted in 7 x 4.6 in, the message in 20 pt
-	Arial with its "Friendly reminder:" lead in bold, one paragraph per blank-line block."""
+def build_docx(sign: bytes, photo: bytes, photo_size: tuple[int, int], text: str, footer: str = "") -> bytes:
+	"""One US Letter page: the sign, the car's picture fitted in 7 x 4.3 in, the message in 20 pt
+	Arial with its "Friendly reminder:" lead in bold, one paragraph per blank-line block, then
+	the footer line in 14 pt."""
 	pw, ph = photo_size
 	scale = min(PHOTO_BOX_IN[0] / pw, PHOTO_BOX_IN[1] / ph)
 	blocks = text.split("\n\n")
@@ -137,10 +140,11 @@ def build_docx(sign: bytes, photo: bytes, photo_size: tuple[int, int], text: str
 	paras = [_run(lead + sep, bold=True) + _run(rest) if sep else _run(blocks[0])] + [_run(b) for b in blocks[1:]]
 	body = (_para(_picture("rIdSign", 1, "Speed limit sign", *SIGN_IN), 280)
 		+ _para(_picture("rIdCar", 2, "The car as the camera saw it", pw * scale, ph * scale), 360)
-		+ "".join(_para(words, 0 if i == len(paras) - 1 else 400) for i, words in enumerate(paras)))
+		+ "".join(_para(words, 0 if i == len(paras) - 1 else 400) for i, words in enumerate(paras))
+		+ (_para(_run(footer, pt=14), 0, before_twips=320) if footer else ""))
 	document = (HEAD + f"<w:document {NS}><w:body>{body}"
 		'<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
-		'<w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/>'
+		'<w:pgMar w:top="864" w:right="1080" w:bottom="864" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/>'
 		'<w:pgBorders w:offsetFrom="page">' + "".join(  # a solid 3 pt line, 1/3 in in from the paper's edge
 			f'<w:{side} w:val="single" w:sz="24" w:space="24" w:color="000000"/>' for side in ("top", "left", "bottom", "right"))
 		+ "</w:pgBorders>"
@@ -159,4 +163,5 @@ def build_docx(sign: bytes, photo: bytes, photo_size: tuple[int, int], text: str
 def reminder_docx(snapshot: Path, p: Pass, settings: Settings) -> bytes:
 	lim = limit(settings)
 	photo, size = car_picture(snapshot, p, settings.unit)
-	return build_docx(sign_png(lim), photo, size, message(lim, settings.unit, display_speed(p.mps, settings.unit)))
+	return build_docx(sign_png(lim), photo, size, message(lim, settings.unit, display_speed(p.mps, settings.unit)),
+		f"See our street's speed report: {REPORT_URL}")

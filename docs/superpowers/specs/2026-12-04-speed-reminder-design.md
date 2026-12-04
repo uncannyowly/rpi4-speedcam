@@ -68,3 +68,6 @@ look (follow the existing row style; no em dashes).
 - **Estimated speed:** "Your estimated speed was: {speed} {unit}" on the line under the speed limit
   sentence; the speed is the pass's corrected average, the same number as the picture's AVG corner
   (Seth).
+- **Report link:** a 14 pt line at the bottom, "See our street's speed report:
+  https://uncannyowly.com/speeders" (Seth). To keep one page, the picture fits 7 x 4.3 in and the
+  top and bottom margins are 0.6 in.
