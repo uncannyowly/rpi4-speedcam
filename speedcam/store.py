@@ -248,11 +248,34 @@ class DetectionStore:
 		hours = (now - self.boot_time).total_seconds() / 3600
 		return round(since_boot / hours, 1) if hours >= 0.1 else None  # too soon after boot to mean much
 
+	def day_rows(self, day: date) -> list[dict]:
+		"""One day's logged rows, in log order. Lines are picked by their date before any parsing,
+		so a long log stays quick to search; a line the camera is still writing is skipped."""
+		prefix, out = day.isoformat(), []
+		try:
+			with open(self.csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:
+				header = next(csv.reader([f.readline()]), [])
+				lines = [line for line in f if line.startswith(prefix)]
+		except OSError:
+			return []
+		for fields in csv.reader(lines):
+			if len(fields) == len(header):
+				out.append({c: v for c, v in zip(header, fields)})
+		return out
+
 	def find(self, snapshot: str) -> dict | None:
-		"""The logged row for a snapshot among the recent passes (the ones the page lists)."""
+		"""The logged row for a snapshot, corrected like the page's rows: from the recent passes,
+		else from its day in the log (the day is the snapshot's folder)."""
 		with self._lock:
 			row = next((r for r in reversed(self._recent) if r.get("snapshot") == snapshot), None)
-			return None if row is None else self._shown(row)
+			if row is not None:
+				return self._shown(row)
+		try:
+			day = date.fromisoformat(snapshot.split("/")[1])
+		except (IndexError, ValueError):
+			return None
+		row = next((r for r in reversed(self.day_rows(day)) if r.get("snapshot") == snapshot), None)
+		return None if row is None else self.shown(row)
 
 	def recent(self, n: int = 20) -> list[dict]:
 		with self._lock:

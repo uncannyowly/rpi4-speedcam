@@ -1,5 +1,5 @@
 import csv
-from datetime import datetime
+from datetime import date, datetime
 
 import cv2
 import pytest
@@ -365,3 +365,32 @@ def test_retention_never_deletes_more_because_of_a_correction(tmp_path):
 	assert prune_snapshots(tmp_path, Settings(), now, factors={"L→R": 1.15}) == 0  # 24 corrects to 28: a speeder
 	assert prune_snapshots(tmp_path, Settings(), now, factors={"L→R": 0.9}) == 1  # 27 corrects to 24 but stays
 	assert (tmp_path / rows[0]["snapshot"]).exists() and not (tmp_path / rows[1]["snapshot"]).exists()
+
+
+def test_day_rows_reads_one_day(tmp_path):
+	from dataclasses import replace
+	store = DetectionStore(tmp_path)
+	store.add(det(second=1), "mph")
+	store.add(replace(det(second=2, track_id=2), time=datetime(2026, 12, 4, 7, 30, 2)), "mph")
+	store.add(det(second=3, track_id=3), "mph")
+	with open(store.csv_path, "a", encoding="utf-8") as f:
+		f.write("2026-12-03T12:00:04,11.2,mph")  # the camera mid-write
+	rows = store.day_rows(date(2026, 12, 3))
+	assert [r["time"] for r in rows] == ["2026-12-03T12:00:01", "2026-12-03T12:00:03"]
+	assert [r["time"] for r in store.day_rows(date(2026, 12, 4))] == ["2026-12-04T07:30:02"]
+	assert store.day_rows(date(2026, 12, 5)) == []
+
+
+def test_find_falls_back_to_the_log(tmp_path, monkeypatch):
+	import speedcam.store as store_mod
+	monkeypatch.setattr(store_mod, "RECENT_MAX", 2)
+	store = DetectionStore(tmp_path)
+	store.set_corrections({"L→R": 0.5})
+	first = store.add(det(second=1, mps=10.0), "mph")
+	store.add(det(second=2, track_id=2), "mph")
+	store.add(det(second=3, track_id=3), "mph")
+	assert first["snapshot"] not in [r["snapshot"] for r in store.recent(10)]
+	found = store.find(first["snapshot"])
+	assert found is not None and float(found["speed_mps"]) == 5.0  # corrected like the page's rows
+	assert store.find("snaps/2026-12-03/nope.jpg") is None
+	assert store.find("snaps/not-a-day/x.jpg") is None
