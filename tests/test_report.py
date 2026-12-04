@@ -90,6 +90,14 @@ def test_read_passes_skips_damaged_lines(tmp_path):
 	assert read_passes(tmp_path / "missing.csv", datetime(2026, 12, 1), datetime(2026, 12, 2)) == []
 
 
+def test_a_pass_seen_for_only_a_moment_is_low_confidence(tmp_path):
+	# half of a car split by the tree trunk, logged "ok" over 7 frames before the tracker fix
+	path = tmp_path / "detections.csv"
+	write_csv(path, [row("2026-12-01T09:00:00", mph=30.0), dict(row("2026-12-01T10:00:00", mph=47.0), frames="7")])
+	got = read_passes(path, datetime(2026, 12, 1), datetime(2026, 12, 2))
+	assert [p.confident for p in got] == [True, False]
+
+
 def test_read_passes_range_is_half_open(tmp_path):
 	path = tmp_path / "detections.csv"
 	write_csv(path, [row("2026-12-01T00:00:00"), row("2026-12-02T00:00:00")])

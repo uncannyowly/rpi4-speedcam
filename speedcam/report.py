@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .config import Settings
 from .geometry import MPS_TO
-from .rules import in_creepersville, in_speederland, is_excessive, is_vehicle
+from .rules import in_creepersville, in_speederland, is_confident, is_excessive, is_vehicle
 from .weather import WEATHER_GROUPS, condition_group
 
 DAYPARTS = ["dawn", "day", "dusk", "night"]
@@ -55,7 +55,7 @@ def _parse(row: dict) -> Pass | None:
 				bbox = parts
 	except (KeyError, TypeError, ValueError, AttributeError):
 		return None  # damaged, or a line the camera was still writing
-	return Pass(t, mps, lo, hi, row.get("direction") or "", row.get("confidence") == "ok", row.get("weather") or "",
+	return Pass(t, mps, lo, hi, row.get("direction") or "", is_confident(row), row.get("weather") or "",
 		temp, row.get("temp_unit") or "", row.get("daypart") or "", row.get("snapshot") or "", bbox)
 
 

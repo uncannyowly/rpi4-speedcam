@@ -326,3 +326,12 @@ Seth's answer: **Claude sets up mrbubbles.** Order:
   fastest pass averages today, not the slowest and fastest half second. Two cars briefly
   tracked as one gave half-second readings of 0 mph (MIN) and 53 mph (TOP); Seth asked for
   both signs to drop those glitches. Each pass still carries its half-second min and peak.
+- **Short tracks are low confidence (2026-12-04):** a pass followed for fewer than 20 frames
+  (`rules.CONFIDENT_FRAMES`) still counts as a vehicle but not as a speed, on the signs, in
+  the report and for snapshot retention. Before the tracker joined cars split by the tree
+  trunk, half an SUV was logged "ok" over 7 frames at 47 mph and topped the TOP sign. The
+  rule is applied when rows are read, so older rows are judged the same way; new short
+  tracks are also written as "low". Checked on the log to date: whole passes since the
+  tracker fix run 50+ frames (median 98); a whole pass at 37 mph took 72 frames, so even a
+  very fast car stays well above 20 at the current 50 fps setting. A much lower fps
+  setting would bring fast cars closer to the cutoff.

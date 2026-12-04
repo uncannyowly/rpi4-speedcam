@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .geometry import MPS_TO, Calibration, Point
+from .rules import CONFIDENT_FRAMES
 
 LOW_CONFIDENCE_R2 = 0.97
 PEAK_WINDOW_S = 0.5  # min/peak come from fits over this long a stretch; frame-to-frame is too noisy
@@ -77,7 +78,7 @@ def fit_speed(samples: Sequence[Sample], cal: Calibration, min_frames: int = 6, 
 		frames=len(usable),
 		travel_px=travel,
 		r2=r2,
-		low_confidence=r2 < LOW_CONFIDENCE_R2,
+		low_confidence=r2 < LOW_CONFIDENCE_R2 or len(usable) < CONFIDENT_FRAMES,
 		min_mps=lo,
 		max_mps=hi,
 	)

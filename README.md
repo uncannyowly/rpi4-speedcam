@@ -125,7 +125,10 @@ image edge or a hot spot edge) are left out; a hot spot that only trims the top 
 of passing objects is fine. When two objects pass each other and merge into one blob for
 a moment, neither track uses those frames and both carry on afterwards. A pass is logged only if it was seen in at least 6 usable
 frames and covered at least 15% of the calibration length; passes that don't fit a
-straight line well (R² under 0.97) are marked "low confidence".
+straight line well (R² under 0.97), or that were followed for fewer than 20 frames (a car
+seen for a moment, like half of one split by the tree trunk), are marked "low confidence".
+They still count as vehicles. The 20-frame rule is applied when the log is read, so older
+passes logged before it are judged the same way.
 
 Speeds are only right for things moving roughly side-on to the camera along the
 calibrated path, at about the same distance from the camera as the P1 to P2 line.

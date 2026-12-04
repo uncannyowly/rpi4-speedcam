@@ -52,6 +52,14 @@ def test_too_little_travel():
 	assert fit_speed(track(140 * FPS / 9, n=10), CAL) is None
 
 
+def test_short_track_low_confidence():
+	# a clean fit over 12 frames (183 px, enough travel) is still too brief to trust: it is
+	# how a car split in two by a tree trunk shows up
+	r = fit_speed(track(1000, n=12), CAL)
+	assert r is not None and r.r2 > 0.999
+	assert r.low_confidence is True
+
+
 def test_noisy_track_low_confidence():
 	r = fit_speed(track(500, jitter=60), CAL)
 	assert r is not None

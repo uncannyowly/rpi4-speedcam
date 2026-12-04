@@ -1,5 +1,5 @@
 from speedcam.config import Settings
-from speedcam.rules import display_speed, is_excessive, is_speeder, is_vehicle, limit, over_by
+from speedcam.rules import display_speed, is_confident, is_excessive, is_speeder, is_vehicle, limit, over_by
 
 MPH = 1 / 2.2369363  # m/s per mph
 
@@ -33,3 +33,11 @@ def test_creepersville_is_10_or_under():
 	s = Settings()
 	assert creepersville_line(s) == 10
 	assert in_creepersville(10.4 * MPH, s) and not in_creepersville(10.6 * MPH, s)  # 10.6 shows as 11
+
+
+def test_a_speed_counts_only_for_a_clean_fit_followed_long_enough():
+	assert is_confident({"confidence": "ok", "frames": "20"})
+	assert not is_confident({"confidence": "ok", "frames": "19"})  # a piece of a car, seen for a moment
+	assert not is_confident({"confidence": "low", "frames": "80"})
+	assert not is_confident({"confidence": "ok", "frames": ""})
+	assert not is_confident({"confidence": "ok"})

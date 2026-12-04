@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .config import Settings
 from .geometry import MPS_TO
-from .rules import is_speeder, is_vehicle
+from .rules import is_confident, is_speeder, is_vehicle
 
 def system_boot_time(stat_path="/proc/stat") -> datetime:
 	"""When the Pi booted (local time), from the kernel's btime; now if unreadable."""
@@ -57,7 +57,7 @@ def _parse(row: dict, lo: float | None = None, hi: float | None = None) -> _Pass
 			hi = float(row["speed_max"]) / k if row.get("speed_max") and k else mps
 	except (KeyError, TypeError, ValueError):
 		return None  # a damaged CSV line doesn't stop the camera
-	return _Pass(t, mps, lo, hi, row.get("confidence") == "ok")
+	return _Pass(t, mps, lo, hi, is_confident(row))
 
 
 class DetectionStore:

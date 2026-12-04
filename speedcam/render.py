@@ -270,7 +270,8 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	out.append('<section class="how"><h2 class="sign-h">How it\'s measured</h2>'
 		f"<p>A camera at the edge of the street follows each car along a stretch of road we measured{esc(dist)}, "
 		"timing it with the camera's own clock many times a second. The speed is the steadiest straight-line fit of "
-		"distance against time. Readings that don't fit cleanly are marked low confidence and left out of the speed "
+		"distance against time. Readings that don't fit cleanly, or that only caught a car for a moment, are marked "
+		"low confidence and left out of the speed "
 		f"figures, and anything slower than {floor} {esc(unit)} (people walking, cars parking) isn't counted.</p>"
 		f"<p>Each driver is judged against the posted {lim} {esc(unit)} limit plus a "
 		f"{display_speed(s.speed_buffer_mps, unit)} {esc(unit)} buffer: drivers faster than {line} {esc(unit)} are "

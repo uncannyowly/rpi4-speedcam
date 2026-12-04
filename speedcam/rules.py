@@ -11,6 +11,18 @@ from .config import Settings
 from .geometry import MPS_TO
 
 EXCESSIVE_OVER = 10  # "10 or more over" is the report's excessive tier
+CONFIDENT_FRAMES = 20  # whole passes run 50+ frames; pieces of a car split by the tree trunk ran 6 to 15
+
+
+def is_confident(row: dict) -> bool:
+	"""Whether a logged pass's speed counts: a clean fit (confidence "ok") followed for at least
+	CONFIDENT_FRAMES frames. A car seen for a moment, like half of one split by the tree trunk,
+	still counts as a vehicle, just not as a speed. Applied when reading, so older rows logged
+	"ok" before this rule are judged the same way."""
+	try:
+		return row.get("confidence") == "ok" and int(row.get("frames") or 0) >= CONFIDENT_FRAMES
+	except (TypeError, ValueError):
+		return False
 
 
 def display_speed(mps: float, unit: str) -> int:

@@ -142,6 +142,22 @@ def test_summary_min_and_top_are_the_slowest_and_fastest_cars(tmp_path):
 	assert again["min_mps"] == pytest.approx(5.0, abs=0.01) and again["max_mps"] == pytest.approx(8.0, abs=0.03)
 
 
+def test_summary_leaves_out_a_pass_seen_for_only_a_moment(tmp_path):
+	# before the tracker joined split cars, half of one was logged "ok" over 7 frames at 47 mph
+	store = DetectionStore(tmp_path)
+	store.add(det(second=0, track_id=0, mps=5.0), "mph")
+	store.add(det(second=1, track_id=1, mps=21.0), "mph")
+	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
+		rows = list(csv.DictReader(f))
+	rows[1]["frames"] = "7"
+	with open(tmp_path / "detections.csv", "w", newline="", encoding="utf-8") as f:
+		w = csv.DictWriter(f, fieldnames=list(rows[0]))
+		w.writeheader()
+		w.writerows(rows)
+	s = DetectionStore(tmp_path).summary(now=NOW)
+	assert (s["count"], s["max_mps"], s["today_vehicles"]) == (1, 5.0, 2)  # still a vehicle, not a speed
+
+
 def test_row_has_min_and_peak(tmp_path):
 	d = det()
 	d = Detection(d.time, d.track_id, SpeedResult(5.0, 1, 40, 700.0, 0.99, False, min_mps=4.0, max_mps=6.0), d.label, d.snapshot, d.bbox)
