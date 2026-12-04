@@ -298,3 +298,11 @@ def test_store_startup_memory_stays_small(tmp_path):
 	assert peak < 6 * 1024 * 1024, f"peak {peak / 1e6:.1f} MB"
 	assert len(store.recent(200)) == 200
 	assert store.summary(now=datetime(2026, 11, 11, 23, 0))["count"] == 320  # the last day (00:00 to 15:57) still counts
+
+
+def test_prune_survives_a_torn_multibyte_tail(tmp_path):
+	from speedcam.store import prune_snapshots
+	DetectionStore(tmp_path).add(det(), "mph")
+	with open(tmp_path / "detections.csv", "ab") as f:
+		f.write("2026-12-03T12:00:05,11.2,mph,5.000,L→R".encode()[:-2])  # the camera was mid-write inside "→"
+	assert prune_snapshots(tmp_path, Settings(), datetime(2026, 12, 4)) == 0

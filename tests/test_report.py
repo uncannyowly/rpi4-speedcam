@@ -124,3 +124,14 @@ def test_read_passes_skips_rows_outside_the_range_unparsed(tmp_path, monkeypatch
 
 def test_pass_records_are_compact():
 	assert not hasattr(p(9, 0, 30), "__dict__")  # slots: a year of passes stays small in the publish process
+
+
+def test_torn_last_line_is_never_counted(tmp_path):
+	import io
+	buf = io.StringIO()
+	csv.DictWriter(buf, fieldnames=COLUMNS).writerow(row("2026-12-01T11:00:00", mph=30.0))
+	line = buf.getvalue()
+	for cut in (line.index(",mph,") + 6, line.index(",mph,") + 9, line.index(",ok,") + 3):  # "...,mph,1" "...,mph,13.4" "...,ok"
+		path = tmp_path / f"cut{cut}.csv"
+		write_csv(path, [row("2026-12-01T10:00:00")], tail=line[:cut])
+		assert len(read_passes(path, datetime(2026, 12, 1), datetime(2026, 12, 2))) == 1, line[:cut]

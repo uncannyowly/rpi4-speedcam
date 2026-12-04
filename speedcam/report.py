@@ -39,6 +39,8 @@ class Pass:
 
 
 def _parse(row: dict) -> Pass | None:
+	if None in row or None in row.values():
+		return None  # missing or extra fields: a line the camera was still writing, or a damaged one
 	try:
 		t = datetime.fromisoformat(row["time"])
 		mps = float(row["speed_mps"])

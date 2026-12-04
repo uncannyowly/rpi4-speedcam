@@ -91,6 +91,8 @@ class DetectionStore:
 		newest: date | None = None
 		with open(self.csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:
 			for raw in csv.DictReader(f):
+				if None in raw or None in raw.values():
+					continue  # a line cut short by a crash mid-write
 				row = {c: raw.get(c) or "" for c in COLUMNS}
 				self._recent.append(row)
 				p = _parse(row)
@@ -236,8 +238,12 @@ def prune_snapshots(data_dir: Path, settings: Settings, now: datetime) -> int:
 	csv_path = data_dir / "detections.csv"
 	if not csv_path.exists():
 		return 0
-	with open(csv_path, newline="", encoding="utf-8") as f:
-		rows = list(csv.DictReader(f))
+	rows = []
+	with open(csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:  # the camera may be mid-append
+		try:
+			rows = [r for r in csv.DictReader(f) if None not in r and None not in r.values()]
+		except csv.Error:
+			return 0  # a damaged log: delete nothing tonight
 	snaps_root = (data_dir / "snaps").resolve()
 	deleted = 0
 	for row in rows:
