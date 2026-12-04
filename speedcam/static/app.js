@@ -419,7 +419,7 @@ function emptyList() {
 }
 
 $("btn-clear-dets").onclick = async () => {
-	if (!confirm("Delete every logged detection and snapshot? This also empties the speeder report history, and the next publish will publish an empty report. This cannot be undone.")) return;
+	if (!confirm("Clear the recent passes list? Nothing is deleted: every pass stays in the log, the snapshots and the speeder report.")) return;
 	try {
 		const r = await fetch("/api/detections/clear", {
 			method: "POST",
@@ -429,9 +429,9 @@ $("btn-clear-dets").onclick = async () => {
 		if (!r.ok) throw new Error(r.status);
 		const { cleared } = await r.json();
 		emptyList();
-		showMsg(`Cleared ${cleared} detection${cleared === 1 ? "" : "s"}.`);
+		showMsg(`Cleared ${cleared} pass${cleared === 1 ? "" : "es"} from the list. They're still in the log and the report.`);
 	} catch (err) {
-		showMsg("Could not clear the detections. Check that the camera is running.", true);
+		showMsg("Could not clear the list. Check that the camera is running.", true);
 	}
 };
 

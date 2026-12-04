@@ -105,6 +105,8 @@ def test_clear_detections_endpoint(client, rt):
 	assert r.get_json() == {"cleared": 2}
 	assert client.get("/api/detections").get_json() == []
 	assert q.get_nowait() == ("cleared", {"cleared": 2})
+	with open(rt.store.csv_path, newline="", encoding="utf-8") as f:
+		assert len(f.read().strip().splitlines()) == 3  # header + both passes: the log keeps them
 
 
 def test_page_has_clear_detections_button(client):
@@ -112,14 +114,18 @@ def test_page_has_clear_detections_button(client):
 
 
 def test_summary_endpoint_and_clear_event(client, rt):
-	rt.store.add(det(second=0, track_id=0, mps=4.0), "mph")
+	from datetime import datetime as _dt
+	from speedcam.pipeline import Detection
+	d = det(second=0, track_id=0, mps=4.0)
+	rt.store.add(Detection(_dt.now().replace(microsecond=0), d.track_id, d.speed, d.label, d.snapshot, d.bbox), "mph")  # the signs show today
 	got = client.get("/api/summary").get_json()
 	assert {k: got[k] for k in ("count", "avg_mps", "min_mps", "max_mps")} == {"count": 1, "avg_mps": 4.0, "min_mps": 4.0, "max_mps": 4.0}
 	assert "since_boot" in got and "boot_time" in got
 	q = rt.subscribe()
 	client.post("/api/detections/clear", json={"confirm": True})
-	events = dict([q.get_nowait(), q.get_nowait()])
-	assert events["summary"]["count"] == 0 and events["summary"]["since_boot"] == 0
+	assert q.get_nowait() == ("cleared", {"cleared": 1})
+	assert q.empty()  # clearing the list changes no numbers
+	assert client.get("/api/summary").get_json()["count"] == 1
 
 
 def test_page_has_average_sign(client):

@@ -103,9 +103,10 @@ another program" and exits.
    - Weather and location: the Home Assistant weather entity, latitude and longitude
      (filled in from Home Assistant automatically).
    - Publishing: the upload target (`speedcam-pub@192.168.1.101:`) and nightly publishing.
-4. **Clearing detections.** **Clear all** next to "Recent passes" deletes the whole log
-   and every snapshot after you confirm. That also empties the report's history, and the
-   next publish publishes an empty report.
+4. **Clearing the list.** **Clear list** next to "Recent passes" empties that list on
+   every open page. Nothing is deleted: every pass stays in the log, the snapshots and
+   the speeder report. (Until 2026-12-04 this button deleted everything; it was changed
+   after it wiped the overnight passes.)
 
 ## How speed is measured
 

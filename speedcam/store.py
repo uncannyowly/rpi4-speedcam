@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import os
-import shutil
 import threading
 from array import array
 from collections import deque
@@ -65,6 +64,11 @@ class DetectionStore:
 		self.data_dir = Path(data_dir)
 		self.boot_time = boot_time or system_boot_time()
 		self.csv_path = self.data_dir / "detections.csv"
+		self.marker_path = self.data_dir / "list_cleared_at"  # "Clear" hides passes up to this time from the list
+		try:
+			self._list_cleared_at = self.marker_path.read_text().strip()
+		except OSError:
+			self._list_cleared_at = ""
 		(self.data_dir / "snaps").mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
 		self._recent: deque[dict] = deque(maxlen=RECENT_MAX)
@@ -134,20 +138,20 @@ class DetectionStore:
 				self._count_since_boot(p)
 		return row
 
-	def clear(self) -> int:
-		"""Delete the whole log and every snapshot. Returns how many detections were removed."""
+	def clear_list(self, now: datetime | None = None) -> int:
+		"""Empty the recent-passes list. Nothing is deleted: the log, the snapshots and the report
+		keep every pass. Returns how many passes left the list."""
+		stamp = (now or datetime.now()).isoformat(timespec="seconds")
 		with self._lock:
-			count = 0
-			if self.csv_path.exists():
-				with open(self.csv_path, newline="", encoding="utf-8") as f:
-					count = sum(1 for _ in csv.DictReader(f))
-				self.csv_path.unlink()
-			snaps = self.data_dir / "snaps"
-			shutil.rmtree(snaps, ignore_errors=True)
-			snaps.mkdir(parents=True, exist_ok=True)
-			self._recent.clear()
-			self._reset_tallies()
-			return count
+			hidden = len(self._visible())
+			tmp = self.marker_path.with_name(self.marker_path.name + ".tmp")
+			tmp.write_text(stamp + "\n")
+			os.replace(tmp, self.marker_path)
+			self._list_cleared_at = stamp
+			return hidden
+
+	def _visible(self) -> list[dict]:
+		return [r for r in self._recent if r.get("time", "") > self._list_cleared_at]
 
 	def set_rules(self, settings: Settings) -> None:
 		"""Speed limit and report floor for the signs and counters (the Runtime keeps this current)."""
@@ -195,7 +199,7 @@ class DetectionStore:
 
 	def recent(self, n: int = 20) -> list[dict]:
 		with self._lock:
-			return list(self._recent)[::-1][:n]
+			return self._visible()[::-1][:n]
 
 
 def prune_snapshots(data_dir: Path, settings: Settings, now: datetime) -> int:

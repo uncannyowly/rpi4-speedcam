@@ -118,11 +118,11 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 
 	@app.post("/api/detections/clear")
 	def clear_detections():
+		"""Empty the recent-passes list; the log and the report keep every pass."""
 		if not _confirmed():
-			return jsonify(error="Send {\"confirm\": true} as JSON to clear the log."), 400
-		n = rt.store.clear()
+			return jsonify(error="Send {\"confirm\": true} as JSON to clear the list."), 400
+		n = rt.store.clear_list()
 		rt.publish("cleared", {"cleared": n})  # every open page empties its list
-		rt.publish("summary", rt.store.summary())
 		return jsonify(cleared=n)
 
 	@app.get("/api/health")

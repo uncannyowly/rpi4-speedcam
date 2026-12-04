@@ -101,18 +101,21 @@ def test_prune_by_age(tmp_path):
 	assert prune_snapshots(tmp_path, Settings(), now) == 0
 
 
-def test_clear_removes_log_and_snapshots(tmp_path):
+def test_clear_list_keeps_every_pass(tmp_path):
+	# "Clear" empties the recent-passes list only: the log, snapshots and report keep everything
 	store = DetectionStore(tmp_path)
-	for s in range(3):
-		store.add(det(second=s, track_id=s), "mph")
-	assert store.clear() == 3
+	rows = [store.add(det(second=s, track_id=s), "mph") for s in range(3)]
+	assert store.clear_list(now=datetime(2026, 12, 3, 12, 0, 30)) == 3
 	assert store.recent() == []
-	assert not (tmp_path / "detections.csv").exists()
-	assert list((tmp_path / "snaps").rglob("*.jpg")) == []
-	assert DetectionStore(tmp_path).recent() == []
-	row = store.add(det(second=9, track_id=9), "mph")  # logging carries on afterwards
+	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
+		assert len(list(csv.DictReader(f))) == 3
+	assert all((tmp_path / r["snapshot"]).exists() for r in rows)
+	assert store.summary(now=NOW)["count"] == 3
+	assert DetectionStore(tmp_path).recent() == []  # still cleared after a restart
+	row = store.add(det(second=40, track_id=9), "mph")  # passes after the clear show up again
 	assert store.recent() == [row]
-	assert (tmp_path / "detections.csv").read_text(encoding="utf-8").startswith("time,speed,")
+	assert DetectionStore(tmp_path).recent() == [row]
+	assert not hasattr(store, "clear")  # nothing in the app can delete the log any more
 
 
 def test_summary_averages_confident_passes(tmp_path):
@@ -124,8 +127,6 @@ def test_summary_averages_confident_passes(tmp_path):
 	store.add(det(second=2, track_id=2, mps=20.0, low=True), "mph")  # wobbly reading, left out
 	assert stats() == {"count": 2, "avg_mps": 6.0, "min_mps": 5.0, "max_mps": 7.0}
 	assert DetectionStore(tmp_path).summary(now=NOW)["avg_mps"] == 6.0  # survives restart
-	store.clear()
-	assert stats() == {"count": 0, "avg_mps": None, "min_mps": None, "max_mps": None}
 
 
 def test_summary_min_and_top_use_per_pass_extremes(tmp_path):
@@ -183,8 +184,6 @@ def test_vehicles_since_boot(tmp_path):
 	assert s["since_boot"] == 2
 	assert s["boot_time"] == "2026-12-03T12:00:01"
 	assert DetectionStore(tmp_path, boot_time=boot).summary(now=NOW)["since_boot"] == 2  # app restart, same boot
-	store.clear()
-	assert store.summary(now=NOW)["since_boot"] == 0
 
 
 def test_system_boot_time_reads_proc_stat(tmp_path):
