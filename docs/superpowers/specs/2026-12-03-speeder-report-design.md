@@ -314,3 +314,9 @@ Seth's answer: **Claude sets up mrbubbles.** Order:
   (setting `speed_buffer_mps`): 28 mph or under is **Creepersville**, above it is
   **Speederland**. The live page keeps the posted limit; snapshot retention still treats
   anything over the posted limit as a speeder (it keeps more, which is the safe side).
+- **Numbers in the picture corners (approved 2026-12-04):** every shown or published picture
+  of a pass (the Pi's full-picture view at `/view/<snapshot>`, the report's crops on the Pi
+  and the public site, the weekly image) carries AVG speed top left, MAX and MIN top right,
+  date and time bottom left, weather bottom right, in the live overlay's white-on-black
+  lettering (`speedcam/stamp.py`). Drawn on copies only; saved snapshots stay clean. Crop
+  names carry the stamp version and unit so a change redraws them. Thumbnails stay plain.

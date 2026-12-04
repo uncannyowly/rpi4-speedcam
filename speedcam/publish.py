@@ -20,6 +20,7 @@ from pathlib import Path
 from .config import Config, load_config
 from .render import render_report, write_crop
 from .report import Pass, build_report, read_passes
+from .stamp import STAMP_VERSION, stamp_lines
 from .store import prune_snapshots
 from .weekly import last_full_week, render_weekly
 
@@ -59,26 +60,27 @@ def ensure_assets(site: Path) -> None:
 		(site / "robots.txt").write_text(ROBOTS)
 
 
-def _crop_name(p: Pass) -> str | None:
+def _crop_name(p: Pass, unit: str) -> str | None:
 	if p.bbox is None or not p.snapshot:
 		return None
 	snap = Path(p.snapshot)
-	return f"{snap.parent.name}_{snap.stem}.jpg"  # the day folder keeps names unique
+	# the day folder keeps names unique; the stamp version and unit redraw crops when either changes
+	return f"{snap.parent.name}_{snap.stem}-{STAMP_VERSION}-{unit.replace('/', '')}.jpg"
 
 
 class _Crops:
 	"""Writes crops on demand into site/img and remembers which ones a page used."""
 
-	def __init__(self, data_dir: Path, site: Path):
-		self.data_dir, self.img = data_dir, site / "img"
+	def __init__(self, data_dir: Path, site: Path, unit: str):
+		self.data_dir, self.img, self.unit = data_dir, site / "img", unit
 		self.used: set[str] = set()
 
 	def path(self, p: Pass) -> Path | None:
-		name = _crop_name(p)
+		name = _crop_name(p, self.unit)
 		if name is None:
 			return None
 		out = self.img / name
-		if not out.exists() and not write_crop(self.data_dir / p.snapshot, p.bbox, out):
+		if not out.exists() and not write_crop(self.data_dir / p.snapshot, p.bbox, out, stamp=stamp_lines(p, self.unit)):
 			return None
 		self.used.add(name)
 		return out
@@ -118,7 +120,7 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 	if isinstance(before, int) and len(passes) < before:
 		raise SiteError(f"The detection log has {len(passes)} passes, fewer than the {before} at the last build, so the "
 			f"site was left as it was. If that's expected (a restored log), delete data/{STATE}.")
-	crops = _Crops(data_dir, site)
+	crops = _Crops(data_dir, site, s.unit)
 	generated = datetime.now()
 	months = sorted({(p.time.year, p.time.month) for p in passes}, reverse=True)
 
@@ -245,7 +247,7 @@ def render_page(data_dir: Path, config_path: Path, start: date, end: date) -> st
 	ensure_assets(site)
 	passes = read_passes(data_dir / "detections.csv", datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min))
 	rep = build_report(passes, cfg.settings, start, end)
-	crops = _Crops(data_dir, site)
+	crops = _Crops(data_dir, site, cfg.settings.unit)
 	return render_report(rep, title=cfg.settings.site_title, calibration=cfg.calibration, cal_check=cfg.cal_check,
 		image_for=crops.url("/site/"), generated=datetime.now(), assets="/site/", public=False,
 		toolbar_html=_toolbar(start, end, (site / "week" / "latest.png").exists()))

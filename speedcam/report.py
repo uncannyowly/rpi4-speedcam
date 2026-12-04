@@ -59,6 +59,11 @@ def _parse(row: dict) -> Pass | None:
 		temp, row.get("temp_unit") or "", row.get("daypart") or "", row.get("snapshot") or "", bbox)
 
 
+def pass_from_row(row: dict) -> Pass | None:
+	"""A logged row as a Pass, or None if it is damaged."""
+	return _parse(row)
+
+
 def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[str] | None = None) -> list[Pass]:
 	"""Passes with start <= time < end. A damaged line is skipped; a missing log or a parse error
 	that stops the reader is added to `problems` (when given) so callers can refuse to act on

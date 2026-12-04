@@ -118,3 +118,15 @@ def test_huge_box_gets_no_picture(tmp_path):
 	Image.fromarray(np.full((960, 1280, 3), 90, np.uint8)).save(snap, "JPEG")
 	assert not write_crop(snap, (100, 300, 500, 200), tmp_path / "crop.jpg")
 	assert not (tmp_path / "crop.jpg").exists()
+
+
+def test_write_crop_draws_the_corners(tmp_path):
+	from tests.test_stamp import a_pass
+	from speedcam.stamp import stamp_lines
+	snap = tmp_path / "snap.jpg"
+	Image.fromarray(np.full((960, 1280, 3), 90, np.uint8)).save(snap, "JPEG")
+	write_crop(snap, (600, 500, 140, 45), tmp_path / "plain.jpg")
+	write_crop(snap, (600, 500, 140, 45), tmp_path / "stamped.jpg", stamp=stamp_lines(a_pass(), "mph"))
+	plain = np.asarray(Image.open(tmp_path / "plain.jpg")).astype(int)
+	stamped = np.asarray(Image.open(tmp_path / "stamped.jpg")).astype(int)
+	assert np.abs(stamped[:60, :200] - plain[:60, :200]).max() > 100  # text in the top-left corner

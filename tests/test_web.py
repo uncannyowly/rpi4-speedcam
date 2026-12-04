@@ -301,3 +301,20 @@ def test_sse_status_has_time(client):
 	assert first.startswith("event: status")
 	status = json.loads(first.split("data: ", 1)[1])
 	assert "time" in status and "weather" in status
+
+
+def test_view_serves_the_picture_with_corners(client, rt):
+	row = rt.store.add(det(), "mph")
+	raw = (rt.store.data_dir / row["snapshot"]).read_bytes()
+	r = client.get("/view/" + row["snapshot"])
+	assert r.status_code == 200 and r.mimetype == "image/jpeg"
+	assert r.data != raw  # the corners are drawn on a copy
+	assert (rt.store.data_dir / row["snapshot"]).read_bytes() == raw  # the saved snapshot stays clean
+	assert client.get("/view/snaps/../config.json").status_code == 404
+	assert client.get("/view/snaps/2026-01-01/missing.jpg").status_code == 404
+
+
+def test_thumbnails_open_the_stamped_view():
+	from pathlib import Path
+	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
+	assert 'a.href = "/view/" + row.snapshot' in js

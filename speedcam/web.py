@@ -1,7 +1,9 @@
 """Flask app: page, MJPEG stream, config API, detections, server-sent events."""
 from __future__ import annotations
 
+import io
 import json
+import os
 import queue
 import subprocess
 import threading
@@ -10,12 +12,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
 
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
+from werkzeug.security import safe_join
 
 from .config import config_to_json
 from .geometry import MAIN_SIZE
 from . import system
-from .report import resolve_range
+from .report import pass_from_row, resolve_range
 from .rules import display_speed, limit
 from .runtime import Runtime
 from .weather import WEATHER_LABELS
@@ -186,6 +189,24 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 	@app.get("/snaps/<path:p>")
 	def snaps(p):
 		return send_from_directory(rt.store.data_dir / "snaps", p)
+
+	@app.get("/view/<path:p>")
+	def view(p):
+		"""A snapshot with its numbers in the corners, drawn on a copy; the file stays clean."""
+		path = safe_join(str(rt.store.data_dir), p)
+		if path is None or not p.startswith("snaps/") or not os.path.isfile(path):
+			abort(404)
+		row = rt.store.find(p)
+		passed = pass_from_row(row) if row is not None else None
+		if passed is None:
+			return send_file(path, mimetype="image/jpeg")  # an older pass: the plain picture
+		from PIL import Image
+		from .stamp import draw_stamp, stamp_lines
+		with Image.open(path) as im:
+			img = draw_stamp(im.convert("RGB"), stamp_lines(passed, rt.cfg.settings.unit))
+		buf = io.BytesIO()
+		img.save(buf, "JPEG", quality=88)
+		return Response(buf.getvalue(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
 
 	@app.get("/site/<path:p>")
 	def site(p):

@@ -118,7 +118,8 @@ def crop_box(bbox, size=(1280, 960), min_w=480, max_w=640, aspect=16 / 9, margin
 	return min(max(cx - w // 2, 0), W - w), min(max(cy - h // 2, 0), H - h), w, h
 
 
-def write_crop(snapshot: Path, bbox, out: Path, width: int = 640) -> bool:
+def write_crop(snapshot: Path, bbox, out: Path, width: int = 640, stamp: dict[str, str] | None = None) -> bool:
+	"""Crop around the car and, given stamp lines, draw them in the corners (see stamp.py)."""
 	try:
 		with Image.open(snapshot) as im:
 			box = crop_box(bbox, im.size)
@@ -127,6 +128,9 @@ def write_crop(snapshot: Path, bbox, out: Path, width: int = 640) -> bool:
 			im = im.convert("RGB")
 			x, y, w, h = box
 			crop = im.crop((x, y, x + w, y + h)).resize((width, round(width * h / w)), Image.LANCZOS)
+		if stamp:
+			from .stamp import draw_stamp  # here: stamp imports report, which render's callers already load
+			draw_stamp(crop, stamp)
 		Path(out).parent.mkdir(parents=True, exist_ok=True)
 		crop.save(out, "JPEG", quality=82)
 		return True

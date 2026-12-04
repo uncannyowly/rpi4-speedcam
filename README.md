@@ -12,7 +12,10 @@ current weather; saved snapshots stay clean), your hot spots (amber), the calibr
 line (blue), and the recent passes. Each pass shows its speed on a white plate, which
 way it went, the time of day and weather, its slowest and fastest half second ("min"
 and "peak"), and a yellow "+N" diamond when it was over the limit; the thumbnail has the
-car's box drawn on it.
+car's box drawn on it. Clicking it opens the full picture with the pass's numbers in the
+corners: average speed (top left), max and min (top right), date and time (bottom left)
+and weather (bottom right). The report's pictures carry the same corners; the saved
+snapshots themselves stay clean.
 
 The header's LED readout shows today's average speed. When a car passes it shows that
 car's speed for 3 seconds ("YOUR SPEED"), red with a flashing SLOW DOWN if it was over

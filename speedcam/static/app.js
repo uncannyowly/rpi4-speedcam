@@ -366,7 +366,7 @@ function conditions(row) {
 function detItem(row, isNew) {
 	const li = el("li", isNew ? "new" : "");
 	const a = el("a", "thumb");
-	a.href = "/" + row.snapshot;
+	a.href = "/view/" + row.snapshot; // the picture with its speeds, time and weather in the corners
 	a.target = "_blank";
 	const im = el("img");
 	im.loading = "lazy";

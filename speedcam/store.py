@@ -225,6 +225,11 @@ class DetectionStore:
 		hours = (now - self.boot_time).total_seconds() / 3600
 		return round(since_boot / hours, 1) if hours >= 0.1 else None  # too soon after boot to mean much
 
+	def find(self, snapshot: str) -> dict | None:
+		"""The logged row for a snapshot among the recent passes (the ones the page lists)."""
+		with self._lock:
+			return next((r for r in reversed(self._recent) if r.get("snapshot") == snapshot), None)
+
 	def recent(self, n: int = 20) -> list[dict]:
 		with self._lock:
 			return self._visible()[::-1][:n]

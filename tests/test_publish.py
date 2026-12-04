@@ -234,3 +234,9 @@ def test_damaged_log_is_reported(data, tmp_path):
 	problems = []
 	read_passes(data / "detections.csv", datetime.min, datetime.max, problems)
 	assert problems and "damaged" in problems[0]
+
+
+def test_crops_carry_the_corner_stamp_version_and_unit(data):
+	site = build_site(data, cfg(), TODAY)
+	names = [p.name for p in (site / "img").glob("*.jpg")]
+	assert names and all(n.endswith("-s1-mph.jpg") for n in names)
