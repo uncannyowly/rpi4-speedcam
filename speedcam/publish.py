@@ -65,8 +65,8 @@ def _crop_name(p: Pass, unit: str) -> str | None:
 	if p.bbox is None or not p.snapshot:
 		return None
 	snap = Path(p.snapshot)
-	# the day folder keeps names unique; the stamp version and unit redraw crops when either changes
-	return f"{snap.parent.name}_{snap.stem}-{STAMP_VERSION}-{unit.replace('/', '')}.jpg"
+	# the day folder keeps names unique; the stamp version, unit and correction redraw crops when one changes
+	return f"{snap.parent.name}_{snap.stem}-{STAMP_VERSION}-{unit.replace('/', '')}-k{p.factor:.4f}.jpg"
 
 
 class _Crops:
@@ -110,7 +110,7 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 	ensure_assets(site)
 	s = cfg.settings
 	problems: list[str] = []
-	passes = read_passes(data_dir / "detections.csv", datetime.min, datetime.max, problems)
+	passes = read_passes(data_dir / "detections.csv", datetime.min, datetime.max, problems, factors(cfg.cal_checks))
 	if problems:
 		raise SiteError(" ".join(problems) + " The site was left as it was.")
 	state_path = data_dir / STATE
@@ -246,7 +246,8 @@ def render_page(data_dir: Path, config_path: Path, start: date, end: date) -> st
 	cfg = load_config(config_path)
 	site = data_dir / SITE
 	ensure_assets(site)
-	passes = read_passes(data_dir / "detections.csv", datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min))
+	passes = read_passes(data_dir / "detections.csv", datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min),
+		factors=factors(cfg.cal_checks))
 	rep = build_report(passes, cfg.settings, start, end)
 	crops = _Crops(data_dir, site, cfg.settings.unit)
 	return render_report(rep, title=cfg.settings.site_title, calibration=cfg.calibration, cal_checks=cfg.cal_checks,

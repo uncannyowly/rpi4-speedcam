@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .config import Settings
+from .correction import factor
 from .geometry import MPS_TO
 from .rules import in_creepersville, in_speederland, is_confident, is_excessive, is_vehicle
 from .weather import WEATHER_GROUPS, condition_group
@@ -36,9 +37,10 @@ class Pass:
 	daypart: str
 	snapshot: str
 	bbox: tuple[int, int, int, int] | None
+	factor: float = 1.0  # the calibration-check correction already applied to the speeds
 
 
-def _parse(row: dict) -> Pass | None:
+def _parse(row: dict, factors: dict[str, float] | None = None) -> Pass | None:
 	if None in row or None in row.values():
 		return None  # missing or extra fields: a line the camera was still writing, or a damaged one
 	try:
@@ -55,8 +57,10 @@ def _parse(row: dict) -> Pass | None:
 				bbox = parts
 	except (KeyError, TypeError, ValueError, AttributeError):
 		return None  # damaged, or a line the camera was still writing
-	return Pass(t, mps, lo, hi, row.get("direction") or "", is_confident(row), row.get("weather") or "",
-		temp, row.get("temp_unit") or "", row.get("daypart") or "", row.get("snapshot") or "", bbox)
+	direction = row.get("direction") or ""
+	k = factor(direction, factors or {})
+	return Pass(t, mps * k, lo * k, hi * k, direction, is_confident(row), row.get("weather") or "",
+		temp, row.get("temp_unit") or "", row.get("daypart") or "", row.get("snapshot") or "", bbox, k)
 
 
 def pass_from_row(row: dict) -> Pass | None:
@@ -64,10 +68,11 @@ def pass_from_row(row: dict) -> Pass | None:
 	return _parse(row)
 
 
-def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[str] | None = None) -> list[Pass]:
-	"""Passes with start <= time < end. A damaged line is skipped; a missing log or a parse error
-	that stops the reader is added to `problems` (when given) so callers can refuse to act on
-	a short read."""
+def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[str] | None = None,
+		factors: dict[str, float] | None = None) -> list[Pass]:
+	"""Passes with start <= time < end, speeds corrected by `factors` (direction -> factor, from
+	the calibration checks). A damaged line is skipped; a missing log or a parse error that stops
+	the reader is added to `problems` (when given) so callers can refuse to act on a short read."""
 	csv_path = Path(csv_path)
 	if not csv_path.exists():
 		if problems is not None:
@@ -83,7 +88,7 @@ def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[s
 				t = row.get("time") or ""
 				if not lo <= t[:19] < hi:
 					continue
-				p = _parse(row)
+				p = _parse(row, factors)
 				if p is not None and start <= p.time < end:
 					out.append(p)
 		except csv.Error as e:

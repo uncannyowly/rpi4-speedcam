@@ -239,4 +239,14 @@ def test_damaged_log_is_reported(data, tmp_path):
 def test_crops_carry_the_corner_stamp_version_and_unit(data):
 	site = build_site(data, cfg(), TODAY)
 	names = [p.name for p in (site / "img").glob("*.jpg")]
-	assert names and all(n.endswith("-s1-mph.jpg") for n in names)
+	assert names and all(n.endswith("-s1-mph-k1.0000.jpg") for n in names)
+
+
+def test_crop_name_changes_with_the_correction():
+	from speedcam.publish import _crop_name
+	from speedcam.report import Pass
+	p = Pass(datetime(2026, 12, 3, 16, 52, 10), 11.0, 10.0, 12.0, "L→R", True, "sunny", 60.0, "°F", "day",
+		"snaps/2026-12-03/165210_000000_1.jpg", (500, 400, 80, 60))
+	a = _crop_name(p, "mph")
+	b = _crop_name(Pass(*[getattr(p, f) for f in Pass.__slots__ if f != "factor"], factor=0.9), "mph")
+	assert a and b and a != b and a.endswith(".jpg") and b.endswith(".jpg")

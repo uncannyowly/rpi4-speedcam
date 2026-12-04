@@ -45,10 +45,19 @@ def test_headline_numbers():
 		assert s in h, s
 
 
-def test_calibration_check_line():
-	assert "Calibration not checked yet." in html()
-	h = html(cal_checks=(CalCheck("2026-11-20", 30.0, 33.0, "mph", "R→L"), CalCheck("2026-12-01", 25.0, 24.6, "mph", "L→R")))
-	assert "Calibration last checked" in h and "drove 25 mph, the camera read 24.6 mph." in h
+def test_how_its_measured_states_the_correction():
+	h = html(cal_checks=(CalCheck("2026-12-01", 25, 27, "mph", "L→R"), CalCheck("2026-12-02", 25, 27, "mph", "L→R"),
+		CalCheck("2026-12-03", 30, 29, "mph", "R→L"), CalCheck("2026-12-04", 10, 13, "mph", "", False)))
+	assert ("Speeds are corrected by test drives past the camera at a known speed: L→R readings are lowered 7% "
+		"(2 test drives) and R→L readings are raised 3% (1 test drive). Latest test drive Dec 4, 2026.") in h
+	assert "Speeds are not corrected by test drives yet." in html(cal_checks=())
+	assert "Latest test drive" not in html(cal_checks=())
+	h = html(cal_checks=(CalCheck("2026-12-01", 25, 27, "mph", "L→R"),))
+	assert "L→R readings are lowered 7% (1 test drive) and R→L readings are not corrected yet." in h
+	spot_on = html(cal_checks=(CalCheck("2026-12-01", 25, 25.1, "mph", "R→L"),))
+	assert "R→L readings need no correction (1 test drive)." in spot_on  # not "raised 0%"
+	off = html(cal_checks=(CalCheck("2026-12-04", 10, 13, "mph", "", False),))
+	assert "Speeds are not corrected by test drives yet. Latest test drive Dec 4, 2026." in off
 
 
 def test_title_is_escaped():

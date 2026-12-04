@@ -98,6 +98,18 @@ def test_a_pass_seen_for_only_a_moment_is_low_confidence(tmp_path):
 	assert [p.confident for p in got] == [True, False]
 
 
+def test_read_passes_applies_the_correction(tmp_path):
+	path = tmp_path / "detections.csv"
+	write_csv(path, [row("2026-12-01T09:00:00", mph=29.0)])  # direction L→R
+	p, = read_passes(path, datetime(2026, 12, 1), datetime(2026, 12, 2), factors={"L→R": 0.9})
+	assert p.mps == pytest.approx(29 * 0.9 * MPH, abs=1e-3) and p.max_mps == pytest.approx(30 * 0.9 * MPH, abs=1e-3)
+	assert p.min_mps == pytest.approx(28 * 0.9 * MPH, abs=1e-3) and p.factor == 0.9
+	rep = build_report([p], Settings(), date(2026, 12, 1), date(2026, 12, 1))
+	assert rep.total.speeders == 0  # 26 mph is no longer over 28
+	raw, = read_passes(path, datetime(2026, 12, 1), datetime(2026, 12, 2), factors={"R→L": 0.9})
+	assert raw.mps == pytest.approx(29 * MPH, abs=1e-3) and raw.factor == 1.0
+
+
 def test_read_passes_range_is_half_open(tmp_path):
 	path = tmp_path / "detections.csv"
 	write_csv(path, [row("2026-12-01T00:00:00"), row("2026-12-02T00:00:00")])
@@ -124,7 +136,7 @@ def test_read_passes_skips_rows_outside_the_range_unparsed(tmp_path, monkeypatch
 	big_log(tmp_path, n=2000)  # Oct 1 to Oct 5
 	calls = []
 	real = report._parse
-	monkeypatch.setattr(report, "_parse", lambda row: calls.append(1) or real(row))
+	monkeypatch.setattr(report, "_parse", lambda row, factors=None: calls.append(1) or real(row, factors))
 	got = read_passes(tmp_path / "detections.csv", datetime(2026, 10, 2), datetime(2026, 10, 3))
 	assert len(got) == 480
 	assert len(calls) <= 481

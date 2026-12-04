@@ -13,7 +13,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from .config import CalCheck
+from .config import DIRECTIONS, CalCheck
+from .correction import drives, factors
 from .geometry import FT_TO_M, Calibration
 from .report import Bucket, Pass, Report
 from .rules import creepersville_line, display_speed, limit, over_by, speederland_line
@@ -41,6 +42,28 @@ def _plural(n: int, one: str, many: str) -> str:
 
 def _day(d: date) -> str:
 	return f"{d:%b} {d.day}, {d.year}"
+
+
+def _correction_text(cal_checks: Sequence[CalCheck]) -> str:
+	"""How the calibration checks correct the speeds, for "How it's measured"."""
+	f, n = factors(cal_checks), drives(cal_checks)
+	if not f:
+		text = "Speeds are not corrected by test drives yet."
+	else:
+		parts = []
+		for d in DIRECTIONS:
+			if d not in f:
+				parts.append(f"{d} readings are not corrected yet")
+				continue
+			pct, drove = round(abs(f[d] - 1) * 100), _plural(n[d], "test drive", "test drives")
+			if pct == 0:
+				parts.append(f"{d} readings need no correction ({drove})")
+			else:
+				parts.append(f"{d} readings are {'lowered' if f[d] < 1 else 'raised'} {pct}% ({drove})")
+		text = "Speeds are corrected by test drives past the camera at a known speed: " + " and ".join(parts) + "."
+	if cal_checks:
+		text += f" Latest test drive {_day(max(date.fromisoformat(c.date) for c in cal_checks))}."
+	return text
 
 
 def _range(a: date, b: date) -> str:
@@ -262,12 +285,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	dist = ""
 	if calibration is not None:
 		dist = f" ({calibration.distance_m / FT_TO_M:.0f} ft)" if unit == "mph" else f" ({calibration.distance_m:.1f} m)"
-	if cal_checks:
-		last = cal_checks[-1]
-		check = (f"Calibration last checked {_day(date.fromisoformat(last.date))}: drove {last.driven:g} "
-			f"{last.unit}, the camera read {last.measured:g} {last.unit}.")
-	else:
-		check = "Calibration not checked yet."
+	check = _correction_text(cal_checks)
 	out.append('<section class="how"><h2 class="sign-h">How it\'s measured</h2>'
 		f"<p>A camera at the edge of the street follows each car along a stretch of road we measured{esc(dist)}, "
 		"timing it with the camera's own clock many times a second. The speed is the steadiest straight-line fit of "
