@@ -52,9 +52,18 @@ upload key can only write into that one folder. **Publish now** is on the Report
 **Publish every night** (Settings) does it at 12:15 AM. The report work runs in its own
 low-priority process, so it doesn't cost the camera frames.
 
-**Calibration check.** Settings has a form to record a test drive: drive past at a
-steady speed shown on a GPS app and enter what you drove and what the camera read. The
-report shows the latest check.
+**Calibration checks.** Settings has a form to record a test drive: drive past at a
+steady speed shown on a GPS app (25 to 30 mph works best) and enter which way you drove,
+what you drove and what the camera read. Every check is kept. For each direction, the
+average of "drove ÷ camera read" over the checks switched on corrects every speed the Pi
+shows or judges: the signs, the recent list, the LED, the live view, the picture corners,
+the report and the weekly image, and which snapshots are kept as speeders. The two
+directions are separate lanes at different distances from the camera, so each gets its own
+correction. The log keeps the camera's raw readings, so a new check re-corrects every pass
+already logged, and switching a check off undoes it. Nothing on the page deletes a check; a
+mistyped one is switched off. A reading more than 50% away from what you drove is refused as
+a typo. Checks describe the current calibration line: if you redraw the line, switch the old
+checks off.
 
 ## Weather and time of day
 
@@ -149,7 +158,7 @@ calibrated path, at about the same distance from the camera as the P1 to P2 line
 ## Files on the Pi
 
     ~/speedcam/                  program (copied from the desktop with ./deploy.sh)
-    ~/speedcam/config.json       hot spots, calibration, settings, calibration check
+    ~/speedcam/config.json       hot spots, calibration, settings, calibration checks
     ~/speedcam/secrets.json      Home Assistant url and token (mode 600, not in git)
     ~/speedcam/data/detections.csv
                                  every logged pass, kept forever: time, speed (average),
