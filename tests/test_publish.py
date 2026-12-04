@@ -1,0 +1,165 @@
+import fcntl
+import json
+import subprocess
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+from speedcam.config import Config, Settings, save_config
+from speedcam.geometry import Calibration
+from speedcam.pipeline import Detection
+from speedcam.publish import build_site, main, publish, render_page, rsync_command, run_job
+from speedcam.store import DetectionStore
+from tests.test_store import det
+
+MPH = 1 / 2.2369363
+TODAY = date(2026, 12, 9)  # a Wednesday; the last full week is Nov 30 to Dec 6 (2026-W49)
+CAL = Calibration.from_input((100, 480), (1100, 480), 20, "ft")
+
+
+def add(store, t, mph, track_id, bbox=(600, 500, 140, 45)):
+	d = det(track_id=track_id, mps=mph * MPH)
+	return store.add(Detection(t, d.track_id, d.speed, d.label, d.snapshot, bbox), "mph")
+
+
+@pytest.fixture
+def data(tmp_path):
+	store = DetectionStore(tmp_path / "data")
+	add(store, datetime(2026, 11, 20, 10, 0), 30, 1)
+	add(store, datetime(2026, 12, 1, 8, 0), 36, 2)
+	add(store, datetime(2026, 12, 2, 17, 0), 26, 3)
+	add(store, datetime(2026, 12, 8, 9, 0), 31, 4)
+	gone = add(store, datetime(2026, 12, 8, 10, 0), 40, 5)
+	(tmp_path / "data" / gone["snapshot"]).unlink()  # its picture was pruned
+	return tmp_path / "data"
+
+
+def cfg(**settings):
+	return Config(calibration=CAL, settings=Settings(**settings))
+
+
+def config_file(tmp_path, **settings):
+	path = tmp_path / "config.json"
+	save_config(cfg(**settings), path)
+	return path
+
+
+def htmls(site):
+	return sorted(site.rglob("*.html"))
+
+
+def test_build_site_layout(data):
+	site = build_site(data, cfg(), TODAY)
+	for rel in ("index.html", "30-days.html", "month/2026-11.html", "month/2026-12.html", "week/2026-W49.png",
+			"week/latest.png", "style.css", "fonts/Overpass.ttf", "fonts/Doto.ttf", "fonts/OverpassMono.ttf", "robots.txt"):
+		assert (site / rel).is_file(), rel
+	assert (site / "robots.txt").read_text() == "User-agent: *\nDisallow: /\n"
+	for page in htmls(site):
+		text = page.read_text()
+		assert "<script" not in text.lower() and "—" not in text, page
+		assert 'href="/' not in text and 'src="/' not in text, page  # relative links only
+	assert "December 2026" in (site / "index.html").read_text()  # the archive list
+	assert list((site / "img").glob("*.jpg"))
+
+
+def test_month_pages_use_parent_paths(data):
+	site = build_site(data, cfg(), TODAY)
+	text = (site / "month" / "2026-12.html").read_text()
+	assert 'href="../style.css"' in text and 'href="../index.html"' in text
+
+
+def test_stale_crop_removed(data):
+	stale = data / "site" / "img" / "old.jpg"
+	stale.parent.mkdir(parents=True)
+	stale.write_bytes(b"x")
+	build_site(data, cfg(), TODAY)
+	assert not stale.exists()
+
+
+def test_missing_snapshot_gets_no_crop(data):
+	site = build_site(data, cfg(), TODAY)
+	assert not [p for p in (site / "img").glob("*.jpg") if "100000_000000_5" in p.name]
+	assert "No picture" in (site / "index.html").read_text()
+
+
+def test_publish_mirrors_local_target_with_delete(data, tmp_path):
+	site = build_site(data, cfg(), TODAY)
+	target = tmp_path / "target"
+	target.mkdir()
+	(target / "stale.txt").write_text("old")
+	result = publish(site, str(target), tmp_path / "no-key")
+	assert result["ok"], result
+	assert (target / "index.html").is_file() and (target / "fonts" / "Doto.ttf").is_file()
+	assert not (target / "stale.txt").exists()
+
+
+def test_rsync_command_remote():
+	key = Path("/home/pi/.ssh/speedcam_publish")
+	assert rsync_command(Path("/d/site"), "speedcam-pub@192.168.1.101:", key) == [
+		"rsync", "-a", "--delete", "--chmod=D755,F644", "-e",
+		"ssh -i /home/pi/.ssh/speedcam_publish -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15",
+		"/d/site/", "speedcam-pub@192.168.1.101:",
+	]
+	assert "-e" not in rsync_command(Path("/d/site"), "/tmp/target", key)
+
+
+def test_publish_failure_detail(tmp_path):
+	stderr = ("speedcam-pub@192.168.1.101: Permission denied (publickey).\n"
+		"rsync: connection unexpectedly closed (0 bytes received so far) [sender]\n"
+		"rsync error: unexplained error (code 255) at io.c(232) [sender=3.4.1]\n")
+	fake = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 255, "", stderr)
+	result = publish(tmp_path, "speedcam-pub@192.168.1.101:", tmp_path / "key", run=fake)
+	assert result["ok"] is False and "Permission denied" in result["detail"]
+
+
+def test_nightly_off_builds_without_upload(data, tmp_path):
+	calls = []
+	result = run_job(data, config_file(tmp_path), "nightly", today=TODAY, run=lambda *a, **k: calls.append(a))
+	assert result["ok"] and result["detail"] == "Built the site. Nightly publishing is off."
+	assert calls == []
+	assert json.loads((data / "publish_status.json").read_text())["mode"] == "nightly"
+	assert (data / "site" / "index.html").is_file()
+
+
+def test_now_without_target(data, tmp_path):
+	result = run_job(data, config_file(tmp_path), "now", today=TODAY)
+	assert result["ok"] is False and result["detail"] == "No publish target set in Settings."
+
+
+def test_now_publishes_to_target(data, tmp_path):
+	calls = []
+
+	def fake(cmd, **kw):
+		calls.append(cmd)
+		return subprocess.CompletedProcess(cmd, 0, "", "")
+	result = run_job(data, config_file(tmp_path, publish_target="speedcam-pub@192.168.1.101:"), "now", today=TODAY, run=fake)
+	assert result["ok"], result
+	assert calls and calls[0][0] == "rsync" and calls[0][-1] == "speedcam-pub@192.168.1.101:"
+
+
+def test_lock_held(data, tmp_path):
+	with open(data / "publish.lock", "w") as held:
+		fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+		result = run_job(data, config_file(tmp_path), "now", today=TODAY)
+	assert result == {**result, "ok": False, "detail": "A publish is already running."}
+
+
+def test_nightly_prunes(data, tmp_path):
+	store = DetectionStore(data)
+	old = add(store, datetime(2026, 10, 20, 9, 0), 11, 6)  # 50 days old and not speeding
+	run_job(data, config_file(tmp_path), "nightly", today=TODAY, run=lambda *a, **k: None)
+	assert not (data / old["snapshot"]).exists()
+
+
+def test_render_page_has_toolbar_and_assets(data, tmp_path):
+	text = render_page(data, config_file(tmp_path), date(2026, 12, 3), TODAY)
+	assert "/site/style.css" in text and "/static/report-page.js" in text and "Publish now" in text
+	assert (data / "site" / "style.css").is_file() and (data / "site" / "fonts" / "Doto.ttf").is_file()
+	assert list((data / "site" / "img").glob("*.jpg"))
+
+
+def test_main_page_prints_html(data, tmp_path, capsysbinary):
+	code = main(["page", "--start", "2026-12-03", "--end", "2026-12-09", "--data", str(data), "--config", str(config_file(tmp_path))])
+	assert code == 0
+	assert capsysbinary.readouterr().out.startswith(b"<!doctype html>")

@@ -126,3 +126,12 @@ figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
 	section, .pass, .tile { break-inside: avoid; }
 	a { color: #000; }
 }
+
+/* the Pi's report page toolbar (never on the public site) */
+.toolbar { max-width: 1100px; margin: 0 auto 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.toolbar .presets, .toolbar .range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.toolbar label { font-size: 13px; color: var(--muted); }
+.toolbar input[type="date"] { background: var(--panel); color: var(--text); border: 2px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.tb-btn { background: #2f3236; color: var(--text); border: 2px solid #55585e; border-radius: 6px; padding: 5px 12px; font: 700 14px "Overpass", system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+.tb-btn.go { background: var(--green); border-color: #fff; color: #fff; }
+#publish-status { font-size: 13px; }
