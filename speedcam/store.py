@@ -187,7 +187,7 @@ class DetectionStore:
 				"max_mps": r(max((p.hi for p in confident), default=None)),
 				"today_vehicles": len(vehicles),
 				"today_speeders": speeders,
-				"today_over_pct": round(100 * speeders / len(confident), 1) if confident else None,
+				"today_over_pct": 100 * speeders / len(confident) if confident else None,  # unrounded: the page rounds once
 				"since_boot": since_boot,
 				"per_hour": self._per_hour(since_boot, now),
 				"boot_time": self.boot_time.isoformat(timespec="seconds"),

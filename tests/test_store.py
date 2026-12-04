@@ -234,3 +234,12 @@ def test_set_rules_moves_the_limit(tmp_path):
 	store.add(det(second=1, track_id=1, mps=12.0), "mph")  # 27 mph
 	store.set_rules(Settings(speed_limit_mps=13.4112))  # 30 mph limit
 	assert store.summary(now=NOW)["today_speeders"] == 0
+
+
+def test_today_over_pct_is_not_pre_rounded(tmp_path):
+	# the page rounds once (Math.round); a value pre-rounded to 45.5 would show 46%
+	import math
+	store = DetectionStore(tmp_path)
+	for i in range(11):
+		store.add(det(second=i, track_id=i, mps=12.0 if i < 5 else 5.0), "mph")  # 5 of 11 over 25 mph
+	assert math.floor(store.summary(now=NOW)["today_over_pct"] + 0.5) == 45

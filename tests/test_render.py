@@ -10,7 +10,7 @@ from speedcam.config import CalCheck, Settings
 from speedcam.geometry import Calibration
 from speedcam.render import crop_box, render_report, svg_days, svg_hours, write_crop
 from speedcam.report import build_report
-from tests.test_report import fixture
+from tests.test_report import fixture, p
 
 CAL = Calibration.from_input((100, 480), (1100, 480), 20, "ft")
 
@@ -101,3 +101,9 @@ def test_write_crop(tmp_path):
 	assert write_crop(snap, (600, 500, 140, 45), out)
 	assert Image.open(out).size == (640, 360)
 	assert not write_crop(tmp_path / "gone.jpg", (600, 500, 140, 45), tmp_path / "x.jpg")
+
+
+def test_percent_is_rounded_once():
+	# 5 speeders out of 11 is 45.45%: rounding to 45.5 first and then again would print 46%
+	passes = [p(9, i, 30) for i in range(5)] + [p(10, i, 20) for i in range(6)]
+	assert "45% over 25" in html(rep(passes))

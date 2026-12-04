@@ -83,8 +83,8 @@ class Bucket:
 
 	@property
 	def pct(self) -> float | None:
-		"""Share of confident readings that were speeding, in percent."""
-		return round(100 * self.speeders / self.confident, 1) if self.confident else None
+		"""Share of confident readings that were speeding, in percent, unrounded (the page rounds once)."""
+		return 100 * self.speeders / self.confident if self.confident else None
 
 	@property
 	def avg_mps(self) -> float | None:
