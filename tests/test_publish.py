@@ -66,7 +66,7 @@ def test_build_site_layout(data):
 def test_month_pages_use_parent_paths(data):
 	site = build_site(data, cfg(), TODAY)
 	text = (site / "month" / "2026-12.html").read_text()
-	assert 'href="../style.css"' in text and 'href="../index.html"' in text
+	assert 'href="../style.css?v=' in text and 'href="../index.html"' in text
 
 
 def test_stale_crop_removed(data):

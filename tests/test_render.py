@@ -72,7 +72,7 @@ def test_no_em_dash():
 
 def test_assets_prefix():
 	h = html(assets="../")
-	assert 'href="../style.css"' in h
+	assert 'href="../style.css?v=' in h
 
 
 def test_missing_picture():
@@ -146,3 +146,10 @@ def test_groups_are_people_not_places():
 	assert "Speeders" in h and "Creepers" in h
 	for old in ("Speederland", "Speedsville", "Creepersville", "SPEEDERLAND", "SPEEDSVILLE", "CREEPERSVILLE"):
 		assert old not in h, old
+
+
+def test_stylesheet_link_carries_its_fingerprint():
+	"""Cloudflare and browsers keep style.css for a week; a changed stylesheet needs a new address."""
+	import hashlib
+	css = (Path(__file__).parent.parent / "speedcam" / "static" / "report.css").read_bytes()
+	assert f'href="style.css?v={hashlib.sha1(css).hexdigest()[:10]}"' in html()

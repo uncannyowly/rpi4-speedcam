@@ -5,9 +5,11 @@ The public page has no scripts at all, and every bit of text goes through html.e
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import math
 from collections.abc import Callable, Sequence
+from functools import cache
 from datetime import date, datetime
 from pathlib import Path
 
@@ -22,6 +24,13 @@ from .weather import WEATHER_LABELS
 
 DISCLAIMER = "Measured by a home camera, not an official speed check."
 DIRECTIONS = {"L→R": "Left to right", "R→L": "Right to left"}
+
+
+@cache
+def _style_version() -> str:
+	"""A fingerprint of the stylesheet the site gets (publish copies report.css to style.css):
+	Cloudflare and browsers keep style.css for a week, so a changed one needs a new address."""
+	return hashlib.sha1((Path(__file__).parent / "static" / "report.css").read_bytes()).hexdigest()[:10]
 
 
 def esc(s) -> str:
@@ -189,7 +198,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	if public:
 		out.append('<meta name="robots" content="noindex">')
 	out += [f"<title>{esc(title)}: {esc(_range(rep.start, rep.end))}</title>",
-		f'<link rel="stylesheet" href="{esc(assets)}style.css">', "</head>", '<body class="report">']
+		f'<link rel="stylesheet" href="{esc(assets)}style.css?v={_style_version()}">', "</head>", '<body class="report">']
 
 	links = "".join(f'<a href="{esc(href)}">{esc(label)}</a>' for label, href in nav)
 	out.append('<header class="r-head">'
