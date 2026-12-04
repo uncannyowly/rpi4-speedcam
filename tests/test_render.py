@@ -37,7 +37,7 @@ def test_public_report_has_no_script_and_is_noindex():
 
 def test_headline_numbers():
 	h = html()
-	for s in ("7 vehicles", "33% in Speedsville (over 28 mph)", "0% in Creepersville (10 mph or under)", "67% in between",
+	for s in ("7 vehicles", "33% were Speeders (over 28 mph)", "0% were Creepers (10 mph or under)", "67% drove in between",
 			"85% of drivers went 36 mph or slower",
 			"1 slower than 5 mph left out (people walking, cars parking)",
 			"1 low-confidence pass left out of the speed figures",
@@ -107,7 +107,7 @@ def test_write_crop(tmp_path):
 def test_percent_is_rounded_once():
 	# 5 speeders out of 11 is 45.45%: rounding to 45.5 first and then again would print 46%
 	passes = [p(9, i, 30) for i in range(5)] + [p(10, i, 20) for i in range(6)]
-	assert "45% in Speedsville" in html(rep(passes))
+	assert "45% were Speeders" in html(rep(passes))
 
 
 def test_huge_box_gets_no_picture(tmp_path):
@@ -132,6 +132,8 @@ def test_write_crop_draws_the_corners(tmp_path):
 	assert np.abs(stamped[:60, :200] - plain[:60, :200]).max() > 100  # text in the top-left corner
 
 
-def test_no_old_speederland_name():
+def test_groups_are_people_not_places():
 	h = html()
-	assert "Speedsville" in h and "Speederland" not in h and "SPEEDERLAND" not in h
+	assert "Speeders" in h and "Creepers" in h
+	for old in ("Speederland", "Speedsville", "Creepersville", "SPEEDERLAND", "SPEEDSVILLE", "CREEPERSVILLE"):
+		assert old not in h, old

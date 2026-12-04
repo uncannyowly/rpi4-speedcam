@@ -24,7 +24,7 @@ def test_speederland_line_has_a_buffer():
 	s = Settings()
 	assert speederland_line(s) == 28  # posted 25 plus a 3 mph buffer
 	assert not in_speederland(28.4 * MPH, s) and in_speederland(28.6 * MPH, s)
-	assert not in_speederland(25.6 * MPH, s)  # over the posted limit, still Creepersville
+	assert not in_speederland(25.6 * MPH, s)  # over the posted limit, but not a Speeder for the report
 	assert speederland_line(Settings(speed_buffer_mps=0.0)) == 25
 
 

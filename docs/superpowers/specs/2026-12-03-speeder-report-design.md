@@ -311,8 +311,10 @@ Seth's answer: **Claude sets up mrbubbles.** Order:
   (`data/list_cleared_at`); nothing in the app deletes the log or snapshots any more. The
   old behavior wiped the overnight passes.
 - **Report buffer:** the report judges passes against the posted limit plus a 3 mph buffer
-  (setting `speed_buffer_mps`): above 28 mph is **Speedsville**. **Creepersville** is
-  10 mph or under (setting `creeper_max_mps`, below the limit); 11 to 28 is "in between". The live page keeps the posted limit; snapshot retention still treats
+  (setting `speed_buffer_mps`): drivers above 28 mph are **Speeders**, drivers at 10 mph or
+  under are **Creepers** (setting `creeper_max_mps`, below the limit), and 11 to 28 drove "in
+  between". (Named Speederland/Creepersville, then Speedsville, before Seth settled on
+  people rather than places on 2026-12-04.) The live page keeps the posted limit; snapshot retention still treats
   anything over the posted limit as a speeder (it keeps more, which is the safe side).
 - **Numbers in the picture corners (approved 2026-12-04):** every shown or published picture
   of a pass (the Pi's full-picture view at `/view/<snapshot>`, the report's crops on the Pi
