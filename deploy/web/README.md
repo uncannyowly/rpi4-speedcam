@@ -15,9 +15,15 @@ uploads over the web, or can reach the Pi.
   site and config mounted read-only, its own Docker network, host port 8095.
 - `nginx-main.conf`: nginx's main config, the image's own with 2 workers (instead of one
   per CPU; mrbubbles has 16).
-- `nginx.conf`: GET and HEAD only; no directory listings; dotfiles hidden; a per-IP rate
-  limit; strict Content-Security-Policy (no scripts at all), nosniff, no referrer,
-  `X-Robots-Tag: noindex`; short caching for pages, long for pictures and fonts.
+- `nginx.conf`: GET and HEAD only; no directory listings; dotfiles hidden; a per-visitor rate
+  limit (the visitor's address comes from Cloudflare's `CF-Connecting-IP`, trusted only from
+  Docker's private ranges, since every request arrives through the proxy); strict
+  Content-Security-Policy (no scripts at all), nosniff, no referrer, `X-Robots-Tag: noindex`;
+  short caching for pages, long for pictures and fonts. A future domain not behind
+  Cloudflare would share one rate-limit bucket until its proxy passes the visitor's address.
+- `check.sh`: checks a running container (methods, hidden files, listings, headers, and that
+  one flooding visitor doesn't lock out another). Run it against a local copy:
+  `deploy/web/check.sh http://127.0.0.1:8095`.
 - `speeders.subfolder.conf`: the `/speeders/` route for SWAG.
 
 ## Set up (done 2026-12-03)
