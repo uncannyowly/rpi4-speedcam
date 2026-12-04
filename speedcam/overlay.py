@@ -10,7 +10,6 @@ FONT = cv2.FONT_HERSHEY_SIMPLEX
 HOTSPOT = (0, 215, 255)  # amber (BGR)
 CAL = (255, 200, 0)  # light blue
 BOX = (80, 220, 80)  # green
-DET = (60, 60, 255)  # red
 
 
 def text(frame, s: str, org, color=(255, 255, 255), scale=0.8) -> None:
@@ -21,7 +20,9 @@ def text(frame, s: str, org, color=(255, 255, 255), scale=0.8) -> None:
 	cv2.putText(frame, s, (x, y), FONT, scale, color, 2, cv2.LINE_AA)
 
 
-def draw_live(frame: np.ndarray, cfg, objects, fps: float) -> None:
+def draw_live(frame: np.ndarray, cfg, objects) -> None:
+	"""Hot spots, calibration line and moving boxes on the live view. The frame rate, time and
+	weather are drawn by the page's camera overlay instead."""
 	for poly in cfg.hotspots:
 		pts = np.array([[round(x), round(y)] for x, y in poly], np.int32)
 		cv2.polylines(frame, [pts], True, HOTSPOT, 2, cv2.LINE_AA)
@@ -40,13 +41,3 @@ def draw_live(frame: np.ndarray, cfg, objects, fps: float) -> None:
 		cv2.rectangle(frame, (x, y), (x + w, y + h), BOX, 2)
 		if o.mps is not None:
 			text(frame, format_speed(o.mps, cfg.settings.unit), (x, max(y - 10, 20)), BOX)
-	text(frame, f"{fps:.0f} fps", (20, 35))
-
-
-def draw_detection(frame: np.ndarray, bbox, s: str, s2: str | None = None) -> None:
-	x, y, w, h = bbox
-	cv2.rectangle(frame, (x, y), (x + w, y + h), DET, 3)
-	top = max(y - 12, 62 if s2 else 28)
-	text(frame, s, (x, top - (30 if s2 else 0)), DET, 1.0)
-	if s2:
-		text(frame, s2, (x, top), DET, 0.7)

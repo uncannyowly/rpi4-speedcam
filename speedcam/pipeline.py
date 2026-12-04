@@ -8,8 +8,7 @@ import numpy as np
 
 from .config import Config
 from .motion import MotionDetector
-from .overlay import draw_detection
-from .speed import SpeedResult, direction_label, fit_speed, format_speed, live_speed
+from .speed import SpeedResult, direction_label, fit_speed, live_speed
 from .tracker import Tracker
 
 
@@ -26,7 +25,8 @@ class Detection:
 	track_id: int
 	speed: SpeedResult
 	label: str
-	snapshot: np.ndarray
+	snapshot: np.ndarray  # the clean frame: the page draws the box and speed from bbox
+	bbox: tuple[int, int, int, int]  # where the car was in the snapshot (1280x960)
 
 
 @dataclass(frozen=True)
@@ -86,9 +86,6 @@ class Pipeline:
 			if r is None or r.mps < self.cfg.settings.min_log_speed_mps:
 				continue
 			label = direction_label(r.direction, cal)
-			unit = self.cfg.settings.unit
-			snap = best[1].copy()
-			draw_detection(snap, best[2], f"{format_speed(r.mps, unit)} {label}",
-				f"min {format_speed(r.min_mps, unit)}  peak {format_speed(r.max_mps, unit)}")
-			detections.append(Detection(wall, track.id, r, label, snap))
+			bbox = tuple(int(v) for v in best[2])
+			detections.append(Detection(wall, track.id, r, label, best[1].copy(), bbox))
 		return FrameResult(objects, detections)

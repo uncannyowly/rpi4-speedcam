@@ -46,9 +46,9 @@ class _LiveEncoder(threading.Thread):
 		self._job = None
 		self._closing = False
 
-	def submit(self, main, cfg, objects, fps: float) -> None:
+	def submit(self, main, cfg, objects) -> None:
 		with self._cond:
-			self._job = (main, cfg, objects, fps)
+			self._job = (main, cfg, objects)
 			self._cond.notify()
 
 	def run(self) -> None:
@@ -58,9 +58,9 @@ class _LiveEncoder(threading.Thread):
 				job, self._job = self._job, None
 			if job is None:
 				return
-			main, cfg, objects, fps = job
+			main, cfg, objects = job
 			frame = main.copy()  # main may be kept as a snapshot; never draw on it
-			draw_live(frame, cfg, objects, fps)
+			draw_live(frame, cfg, objects)
 			ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
 			if ok:
 				self.rt.set_jpeg(buf.tobytes())
@@ -86,7 +86,7 @@ class _DetectionWriter(threading.Thread):
 	def run(self) -> None:
 		while (item := self._q.get()) is not None:
 			det, unit = item
-			self.rt.publish("detection", self.rt.store.add(det, unit))
+			self.rt.publish("detection", self.rt.store.add(det, unit, self.rt.pass_context(det.time)))
 			self.rt.publish("summary", self.rt.store.summary())
 
 	def close(self) -> None:
@@ -124,7 +124,7 @@ def run_capture(rt: Runtime, frames: Iterable, stop: threading.Event, clock=time
 				writer.submit(det, cfg.settings.unit)
 			rt.status = {"fps": round(stats.fps, 1), "objects": len(result.objects), "dropped": stats.dropped}
 			if gate.ready(clock()):
-				encoder.submit(main, cfg, result.objects, stats.fps)
+				encoder.submit(main, cfg, result.objects)
 	finally:
 		encoder.close()
 		writer.close()

@@ -3,17 +3,20 @@ from __future__ import annotations
 
 import queue
 import threading
+from datetime import datetime
 from pathlib import Path
 
 from .config import Config, apply_update, save_config
 from .store import DetectionStore
+from .sun import daypart
 
 
 class Runtime:
-	def __init__(self, cfg: Config, config_path: Path, store: DetectionStore):
+	def __init__(self, cfg: Config, config_path: Path, store: DetectionStore, weather=None):
 		self.cfg = cfg
 		self.config_path = Path(config_path)
 		self.store = store
+		self.weather = weather  # WeatherPoller, or None when Home Assistant isn't set up
 		self.status = {"fps": 0.0, "objects": 0, "dropped": 0}
 		self._lock = threading.Lock()
 		self._frame = threading.Condition()
@@ -33,6 +36,19 @@ class Runtime:
 			self.cfg = new
 			self._version += 1
 			return new
+
+	def pass_context(self, when: datetime) -> dict[str, str]:
+		"""Weather and time of day for a pass; "" for anything unknown."""
+		ctx = {"weather": "", "temp": "", "temp_unit": "", "daypart": ""}
+		reading = self.weather.latest(when) if self.weather is not None else None
+		if reading is not None and reading.condition:
+			ctx["weather"] = reading.condition
+			if reading.temp is not None:
+				ctx["temp"], ctx["temp_unit"] = f"{reading.temp:g}", reading.temp_unit
+		s = self.cfg.settings
+		if s.lat is not None and s.lon is not None:
+			ctx["daypart"] = daypart(when, s.lat, s.lon)
+		return ctx
 
 	def set_jpeg(self, data: bytes) -> None:
 		with self._frame:

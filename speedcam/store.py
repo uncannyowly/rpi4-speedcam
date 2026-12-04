@@ -24,7 +24,9 @@ def system_boot_time(stat_path="/proc/stat") -> datetime:
 	return datetime.now()
 
 
-COLUMNS = ["time", "speed", "unit", "speed_mps", "direction", "confidence", "frames", "snapshot", "speed_min", "speed_max"]
+COLUMNS = ["time", "speed", "unit", "speed_mps", "direction", "confidence", "frames", "snapshot", "speed_min", "speed_max",
+	"weather", "temp", "temp_unit", "daypart", "bbox"]
+CONTEXT = ("weather", "temp", "temp_unit", "daypart")  # filled by Runtime.pass_context
 RECENT_MAX = 200
 
 
@@ -58,7 +60,9 @@ class DetectionStore:
 			w.writerows(rows)
 		os.replace(tmp, self.csv_path)
 
-	def add(self, det, unit: str) -> dict:
+	def add(self, det, unit: str, context: dict | None = None) -> dict:
+		"""Save the snapshot and append the CSV row. context: weather, temp, temp_unit, daypart."""
+		context = context or {}
 		t = det.time
 		k = MPS_TO[unit]
 		lo = det.speed.min_mps if det.speed.min_mps is not None else det.speed.mps
@@ -75,6 +79,8 @@ class DetectionStore:
 			"snapshot": snap,
 			"speed_min": f"{lo * k:.1f}",
 			"speed_max": f"{hi * k:.1f}",
+			**{key: str(context.get(key, "")) for key in CONTEXT},
+			"bbox": " ".join(str(int(v)) for v in det.bbox),
 		}
 		with self._lock:
 			path = self.data_dir / snap

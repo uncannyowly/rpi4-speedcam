@@ -17,6 +17,7 @@ def det(second=0, track_id=1, mps=5.0, low=False):
 		speed=SpeedResult(mps=mps, direction=1, frames=40, travel_px=700.0, r2=0.999, low_confidence=low),
 		label="L→R",
 		snapshot=np.full((960, 1280, 3), 80, np.uint8),
+		bbox=(500, 400, 80, 60),
 	)
 
 
@@ -34,10 +35,24 @@ def test_add_writes_csv_and_snapshot(tmp_path):
 		"snapshot": "snaps/2026-12-03/120000_000000_1.jpg",
 		"speed_min": "11.2",
 		"speed_max": "11.2",
+		"weather": "",
+		"temp": "",
+		"temp_unit": "",
+		"daypart": "",
+		"bbox": "500 400 80 60",
 	}
 	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
 		rows = list(csv.DictReader(f))
 	assert rows == [row]
+
+
+def test_add_writes_context(tmp_path):
+	ctx = {"weather": "rainy", "temp": "55", "temp_unit": "°F", "daypart": "night"}
+	row = DetectionStore(tmp_path).add(det(), "mph", ctx)
+	assert {k: row[k] for k in ctx} == ctx
+	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
+		saved = list(csv.DictReader(f))[0]
+	assert {k: saved[k] for k in ctx} == ctx
 	img = cv2.imread(str(tmp_path / row["snapshot"]))
 	assert img is not None and img.shape == (960, 1280, 3)
 
@@ -94,7 +109,7 @@ def test_summary_min_and_top_use_per_pass_extremes(tmp_path):
 	store = DetectionStore(tmp_path)
 	for s, (mps, lo, hi) in enumerate([(5.0, 4.0, 6.0), (8.0, 7.5, 9.5)]):
 		d = det(second=s, track_id=s)
-		store.add(Detection(d.time, d.track_id, SpeedResult(mps, 1, 40, 700.0, 0.99, False, min_mps=lo, max_mps=hi), d.label, d.snapshot), "mph")
+		store.add(Detection(d.time, d.track_id, SpeedResult(mps, 1, 40, 700.0, 0.99, False, min_mps=lo, max_mps=hi), d.label, d.snapshot, d.bbox), "mph")
 	s = store.summary()
 	assert s["min_mps"] == pytest.approx(4.0) and s["max_mps"] == pytest.approx(9.5)
 	again = DetectionStore(tmp_path).summary()  # rebuilt from the CSV (0.1 mph resolution)
@@ -103,7 +118,7 @@ def test_summary_min_and_top_use_per_pass_extremes(tmp_path):
 
 def test_row_has_min_and_peak(tmp_path):
 	d = det()
-	d = Detection(d.time, d.track_id, SpeedResult(5.0, 1, 40, 700.0, 0.99, False, min_mps=4.0, max_mps=6.0), d.label, d.snapshot)
+	d = Detection(d.time, d.track_id, SpeedResult(5.0, 1, 40, 700.0, 0.99, False, min_mps=4.0, max_mps=6.0), d.label, d.snapshot, d.bbox)
 	row = DetectionStore(tmp_path).add(d, "mph")
 	assert (row["speed"], row["speed_min"], row["speed_max"]) == ("11.2", "8.9", "13.4")
 
@@ -120,6 +135,19 @@ def test_old_csv_header_upgraded(tmp_path):
 	assert rows[0]["speed"] == "11.2" and rows[0]["speed_min"] == ""
 	assert rows[1]["speed_max"] == "11.2"
 	assert store.summary()["count"] == 2
+
+
+def test_ten_column_log_gains_context_columns(tmp_path):
+	header = "time,speed,unit,speed_mps,direction,confidence,frames,snapshot,speed_min,speed_max\n"
+	old = header + "2026-12-03T10:00:00,11.2,mph,5.000,L→R,ok,40,snaps/x.jpg,10.9,11.6\n"
+	(tmp_path / "detections.csv").write_text(old, encoding="utf-8")
+	DetectionStore(tmp_path).add(det(second=5, track_id=5), "mph")
+	with open(tmp_path / "detections.csv", newline="", encoding="utf-8") as f:
+		reader = csv.DictReader(f)
+		rows = list(reader)
+	assert reader.fieldnames[-5:] == ["weather", "temp", "temp_unit", "daypart", "bbox"]
+	assert rows[0]["speed_max"] == "11.6" and rows[0]["bbox"] == "" and rows[0]["weather"] == ""
+	assert rows[1]["bbox"] == "500 400 80 60"
 
 
 def test_vehicles_since_boot(tmp_path):

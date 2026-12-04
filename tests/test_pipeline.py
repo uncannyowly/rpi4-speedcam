@@ -34,6 +34,17 @@ def test_end_to_end_speed():
 	assert dets[0].speed.max_mps == pytest.approx(5.0, rel=0.05)
 
 
+def test_snapshot_is_clean_and_has_the_car_box():
+	# snapshots are saved as the camera saw them; the page draws the box from bbox
+	dets, _ = run([Obj(-100, 450, 500)], 190)
+	snap = dets[0].snapshot
+	x, y, w, h = dets[0].bbox
+	assert w > 0 and h > 0 and 0 <= x and 0 <= y and x + w <= 1280 and y + h <= 960
+	assert (snap[y:y + h, x:x + w] == 255).any()  # the white test car is inside the box
+	red = (snap[..., 2] > 200) & (snap[..., 1] < 100) & (snap[..., 0] < 100)
+	assert red.sum() == 0
+
+
 def test_end_to_end_reverse():
 	dets, _ = run([Obj(1380, 450, -500)], 190)
 	assert len(dets) == 1
@@ -80,7 +91,7 @@ def test_outside_hotspot_ignored():
 def test_overlay_draws():
 	frame = np.zeros((960, 1280, 3), np.uint8)
 	cfg = Config(hotspots=[[(10, 10), (200, 10), (200, 200)]], calibration=CAL, settings=Settings())
-	draw_live(frame, cfg, [LiveObject(1, (500, 400, 80, 60), 5.0)], 59.8)
+	draw_live(frame, cfg, [LiveObject(1, (500, 400, 80, 60), 5.0)])
 	assert frame.any()
 
 
@@ -98,12 +109,12 @@ def test_two_objects_at_production_detection_size():
 
 
 def test_overlay_text_renders_arrow_as_ascii():
-	# OpenCV's Hershey fonts are ASCII-only; "→" came out as "???" on real snapshots
-	from speedcam.overlay import draw_detection
+	# OpenCV's Hershey fonts are ASCII-only; "→" came out as "???" on the live view
+	from speedcam.overlay import text
 	a = np.zeros((960, 1280, 3), np.uint8)
 	b = a.copy()
-	draw_detection(a, (500, 400, 80, 60), "8.7 mph L→R")
-	draw_detection(b, (500, 400, 80, 60), "8.7 mph L->R")
+	text(a, "8.7 mph L→R", (500, 380))
+	text(b, "8.7 mph L->R", (500, 380))
 	assert (a == b).all()
 
 
