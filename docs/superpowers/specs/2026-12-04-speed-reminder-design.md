@@ -56,3 +56,8 @@ Only passes still in the Recent passes list (the last 50) show the button.
 
 Route name, module layout, sizes and spacing on the page, the sign's exact drawing, the button's
 look (follow the existing row style; no em dashes).
+
+## Changes after rollout (2026-12-04, Seth)
+
+- **Message in blocks:** the speed limit sentence is its own paragraph; after a blank line comes
+  "There are children with special needs in this area." with "Thanks!" on the next line.

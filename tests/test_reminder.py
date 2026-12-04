@@ -21,8 +21,8 @@ A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 PKG = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 CT = "{http://schemas.openxmlformats.org/package/2006/content-types}"
 
-MESSAGE = ("Friendly reminder: the speed limit is 25 mph in residential neighborhoods. "
-	"There are children with special needs in this area. Thanks!")
+MESSAGE = ("Friendly reminder: the speed limit is 25 mph in residential neighborhoods.\n\n"
+	"There are children with special needs in this area.\nThanks!")
 
 
 def passed(bbox=(500, 400, 80, 60)):
@@ -91,7 +91,13 @@ def test_docx_parts_are_complete(snap):
 		assert "word/" + rels[rid] in names
 	ids = [d.get("id") for d in doc.iter(WP + "docPr")]
 	assert len(ids) == len(set(ids)) == 2
-	assert "".join(t.text or "" for t in doc.iter(W + "t")) == MESSAGE
+	paras = []  # each paragraph's text, a line break as "\n"
+	for para in doc.iter(W + "p"):
+		text = "".join(e.text or "" if e.tag == W + "t" else "\n" for e in para.iter() if e.tag in (W + "t", W + "br"))
+		if text:
+			paras.append(text)
+	assert "\n\n".join(paras) == MESSAGE  # one paragraph per block, so the blank line is real spacing
+	assert len(paras) == 2
 
 
 def test_file_name():

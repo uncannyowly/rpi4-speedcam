@@ -46,8 +46,9 @@ DOC_RELS = (HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/pack
 
 
 def message(limit: int, unit: str) -> str:
-	return (f"Friendly reminder: the speed limit is {limit} {unit} in residential neighborhoods. "
-		"There are children with special needs in this area. Thanks!")
+	"""Blocks split by a blank line become paragraphs; a single line break stays inside one."""
+	return (f"Friendly reminder: the speed limit is {limit} {unit} in residential neighborhoods.\n\n"
+		"There are children with special needs in this area.\nThanks!")
 
 
 def file_name(p: Pass) -> str:
@@ -115,8 +116,9 @@ def _picture(rid: str, pid: int, name: str, w_in: float, h_in: float) -> str:
 
 
 def _run(text: str, bold: bool = False) -> str:
-	return ('<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' + ("<w:b/>" if bold else "")
-		+ f'<w:sz w:val="40"/></w:rPr><w:t xml:space="preserve">{escape(text)}</w:t></w:r>')
+	"""Arial 20 pt; a line break in the text becomes a Word line break."""
+	props = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' + ("<w:b/>" if bold else "") + '<w:sz w:val="40"/></w:rPr>'
+	return "<w:br/>".join(f'<w:r>{props}<w:t xml:space="preserve">{escape(line)}</w:t></w:r>' for line in text.split("\n"))
 
 
 def _para(body: str, after_twips: int) -> str:
@@ -125,14 +127,15 @@ def _para(body: str, after_twips: int) -> str:
 
 def build_docx(sign: bytes, photo: bytes, photo_size: tuple[int, int], text: str) -> bytes:
 	"""One US Letter page: the sign, the car's picture fitted in 7 x 4.6 in, the message in 20 pt
-	Arial with its "Friendly reminder:" lead in bold."""
+	Arial with its "Friendly reminder:" lead in bold, one paragraph per blank-line block."""
 	pw, ph = photo_size
 	scale = min(PHOTO_BOX_IN[0] / pw, PHOTO_BOX_IN[1] / ph)
-	lead, sep, rest = text.partition(":")
-	words = _run(lead + sep, bold=True) + _run(rest) if sep else _run(text)
+	blocks = text.split("\n\n")
+	lead, sep, rest = blocks[0].partition(":")
+	paras = [_run(lead + sep, bold=True) + _run(rest) if sep else _run(blocks[0])] + [_run(b) for b in blocks[1:]]
 	body = (_para(_picture("rIdSign", 1, "Speed limit sign", *SIGN_IN), 280)
 		+ _para(_picture("rIdCar", 2, "The car as the camera saw it", pw * scale, ph * scale), 360)
-		+ _para(words, 0))
+		+ "".join(_para(words, 0 if i == len(paras) - 1 else 400) for i, words in enumerate(paras)))
 	document = (HEAD + f"<w:document {NS}><w:body>{body}"
 		'<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
 		'<w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/>'
