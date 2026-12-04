@@ -34,7 +34,7 @@ CONTEXT = ("weather", "temp", "temp_unit", "daypart")  # filled by Runtime.pass_
 RECENT_MAX = 200
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class _Pass:
 	"""The bits of a logged pass the signs and counters need."""
 	time: datetime
@@ -77,18 +77,32 @@ class DetectionStore:
 		self._reset_tallies()
 		if self.csv_path.exists():
 			with open(self.csv_path, newline="", encoding="utf-8-sig") as f:  # -sig: a spreadsheet save adds a BOM
-				reader = csv.DictReader(f)
-				rows = [{c: row.get(c) or "" for c in COLUMNS} for row in reader]
-				header = reader.fieldnames or []
+				header = csv.DictReader(f).fieldnames or []
 			if header != COLUMNS:
+				with open(self.csv_path, newline="", encoding="utf-8-sig") as f:  # rare: an older log is upgraded once
+					rows = [{c: row.get(c) or "" for c in COLUMNS} for row in csv.DictReader(f)]
 				self._upgrade(header, rows)
-			passes = [p for p in map(_parse, rows) if p is not None]
-			last_day = max((p.time.date() for p in passes), default=None)
-			for row in rows:
+				del rows
+			self._load()
+
+	def _load(self) -> None:
+		"""Stream the log once: keep the newest rows for the list, the last two days for the signs,
+		and the speeds since boot. A year of passes never sits in memory at once."""
+		newest: date | None = None
+		with open(self.csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:
+			for raw in csv.DictReader(f):
+				row = {c: raw.get(c) or "" for c in COLUMNS}
 				self._recent.append(row)
-			for p in passes:
-				if last_day is not None and (last_day - p.time.date()).days <= 1:
-					self._days.setdefault(p.time.date(), []).append(p)  # the signs only need today
+				p = _parse(row)
+				if p is None:
+					continue
+				day = p.time.date()
+				if newest is None or day > newest:
+					newest = day
+					for old in [d for d in self._days if (newest - d).days > 1]:
+						del self._days[old]
+				if (newest - day).days <= 1:
+					self._days.setdefault(day, []).append(p)  # the signs only need today
 				self._count_since_boot(p)
 
 	def _upgrade(self, header: list[str], rows: list[dict]) -> None:

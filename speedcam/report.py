@@ -22,7 +22,7 @@ MAX_SPAN_DAYS = 366
 PRESETS = ("7d", "30d", "this-month", "last-month")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Pass:
 	time: datetime
 	mps: float  # average over the pass
@@ -67,10 +67,15 @@ def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[s
 			problems.append(f"The detection log ({csv_path.name}) is missing.")
 		return []
 	out = []
+	# rows carry ISO times, so a string compare skips rows outside the range without parsing them
+	lo, hi = start.isoformat(timespec="seconds"), end.isoformat(timespec="seconds")
 	with open(csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:
 		reader = csv.DictReader(f)
 		try:
 			for row in reader:
+				t = row.get("time") or ""
+				if not lo <= t[:19] < hi:
+					continue
 				p = _parse(row)
 				if p is not None and start <= p.time < end:
 					out.append(p)

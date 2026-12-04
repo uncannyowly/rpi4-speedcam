@@ -271,3 +271,30 @@ def test_older_header_upgrade_keeps_a_backup(tmp_path):
 	DetectionStore(tmp_path)
 	backups = list(tmp_path.glob("detections.csv.bak-*"))
 	assert len(backups) == 1 and backups[0].read_text(encoding="utf-8") == old
+
+
+def big_log(path, n=20000):
+	"""n passes, 3 minutes apart (about 6 weeks), written straight to the CSV."""
+	from datetime import timedelta
+	from speedcam.store import COLUMNS
+	t0 = datetime(2026, 10, 1)
+	with open(path / "detections.csv", "w", newline="", encoding="utf-8") as f:
+		w = csv.writer(f)
+		w.writerow(COLUMNS)
+		for i in range(n):
+			t = (t0 + timedelta(minutes=3 * i)).isoformat()
+			w.writerow([t, "26.1", "mph", "11.668", "R→L", "ok", "30", f"snaps/x/{i}.jpg", "25.6", "26.6",
+				"clear-night", "57", "°F", "night", "676 444 100 76"])
+
+
+def test_store_startup_memory_stays_small(tmp_path):
+	# a year of passes is ~330k rows; startup must not hold them all in memory
+	import tracemalloc
+	big_log(tmp_path)
+	tracemalloc.start()
+	store = DetectionStore(tmp_path, boot_time=datetime(2030, 1, 1))
+	peak = tracemalloc.get_traced_memory()[1]
+	tracemalloc.stop()
+	assert peak < 6 * 1024 * 1024, f"peak {peak / 1e6:.1f} MB"
+	assert len(store.recent(200)) == 200
+	assert store.summary(now=datetime(2026, 11, 11, 23, 0))["count"] == 320  # the last day (00:00 to 15:57) still counts

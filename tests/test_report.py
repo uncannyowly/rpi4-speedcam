@@ -108,3 +108,19 @@ def test_resolve_range():
 	for bad in (("week", None, None), (None, "2026-11-15", "2026-11-01"), (None, "2025-10-01", "2026-11-05"), (None, "soon", "2026-11-05")):
 		with pytest.raises(ValueError):
 			resolve_range(*bad, today)
+
+
+def test_read_passes_skips_rows_outside_the_range_unparsed(tmp_path, monkeypatch):
+	import speedcam.report as report
+	from tests.test_store import big_log
+	big_log(tmp_path, n=2000)  # Oct 1 to Oct 5
+	calls = []
+	real = report._parse
+	monkeypatch.setattr(report, "_parse", lambda row: calls.append(1) or real(row))
+	got = read_passes(tmp_path / "detections.csv", datetime(2026, 10, 2), datetime(2026, 10, 3))
+	assert len(got) == 480
+	assert len(calls) <= 481
+
+
+def test_pass_records_are_compact():
+	assert not hasattr(p(9, 0, 30), "__dict__")  # slots: a year of passes stays small in the publish process
