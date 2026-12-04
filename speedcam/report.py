@@ -57,20 +57,26 @@ def _parse(row: dict) -> Pass | None:
 		temp, row.get("temp_unit") or "", row.get("daypart") or "", row.get("snapshot") or "", bbox)
 
 
-def read_passes(csv_path: Path, start: datetime, end: datetime) -> list[Pass]:
-	"""Passes with start <= time < end. Never fails on a damaged line; it is skipped."""
+def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[str] | None = None) -> list[Pass]:
+	"""Passes with start <= time < end. A damaged line is skipped; a missing log or a parse error
+	that stops the reader is added to `problems` (when given) so callers can refuse to act on
+	a short read."""
 	csv_path = Path(csv_path)
 	if not csv_path.exists():
+		if problems is not None:
+			problems.append(f"The detection log ({csv_path.name}) is missing.")
 		return []
 	out = []
 	with open(csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:
+		reader = csv.DictReader(f)
 		try:
-			for row in csv.DictReader(f):
+			for row in reader:
 				p = _parse(row)
 				if p is not None and start <= p.time < end:
 					out.append(p)
-		except csv.Error:
-			pass  # a broken tail; keep what was read
+		except csv.Error as e:
+			if problems is not None:
+				problems.append(f"The detection log is damaged near line {reader.line_num} ({e}).")
 	return out
 
 

@@ -30,6 +30,11 @@ KEY = Path.home() / ".ssh" / "speedcam_publish"
 STATIC = Path(__file__).parent / "static"
 ROBOTS = "User-agent: *\nDisallow: /\n"
 BUSY = "A publish is already running."
+STATE = "site_state.json"  # how many passes the last build saw; the log only ever grows
+
+
+class SiteError(Exception):
+	"""The log can't be trusted right now; the site is left exactly as it was."""
 
 
 def _now() -> str:
@@ -101,7 +106,18 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 	site = data_dir / SITE
 	ensure_assets(site)
 	s = cfg.settings
-	passes = read_passes(data_dir / "detections.csv", datetime.min, datetime.max)
+	problems: list[str] = []
+	passes = read_passes(data_dir / "detections.csv", datetime.min, datetime.max, problems)
+	if problems:
+		raise SiteError(" ".join(problems) + " The site was left as it was.")
+	state_path = data_dir / STATE
+	try:
+		before = json.loads(state_path.read_text()).get("passes")
+	except (OSError, ValueError, AttributeError):
+		before = None
+	if isinstance(before, int) and len(passes) < before:
+		raise SiteError(f"The detection log has {len(passes)} passes, fewer than the {before} at the last build, so the "
+			f"site was left as it was. If that's expected (a restored log), delete data/{STATE}.")
 	crops = _Crops(data_dir, site)
 	generated = datetime.now()
 	months = sorted({(p.time.year, p.time.month) for p in passes}, reverse=True)
@@ -139,6 +155,7 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 	for f in crops.img.glob("*.jpg") if crops.img.exists() else []:
 		if f.name not in crops.used:
 			f.unlink()
+	_write(state_path, json.dumps({"passes": len(passes)}))
 	return site
 
 
@@ -193,6 +210,8 @@ def run_job(data_dir: Path, config_path: Path, mode: str, today: date | None = N
 				result = {"ok": False, "detail": "Nightly publishing is on, but no publish target is set.", "at": _now()}
 			else:
 				result = {"ok": True, "detail": "Built the site. Nightly publishing is off.", "at": _now()}
+		except SiteError as e:
+			result = {"ok": False, "detail": str(e), "at": _now()}
 		except Exception as e:  # recorded for the Report page; the camera never sees it
 			result = {"ok": False, "detail": f"{type(e).__name__}: {e}", "at": _now()}
 		result["mode"] = mode

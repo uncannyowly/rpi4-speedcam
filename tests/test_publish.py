@@ -195,3 +195,42 @@ def test_publish_now_pages_include_today(data, tmp_path):
 	ok = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", "")
 	run_job(data, config_file(tmp_path, publish_target="speedcam-pub@192.168.1.101:"), "now", today=TODAY, run=ok)
 	assert "Dec 3 to Dec 9, 2026" in (data / "site" / "index.html").read_text()
+
+
+def site_files(data):
+	return sorted(p.relative_to(data / "site").as_posix() for p in (data / "site").rglob("*") if p.is_file())
+
+
+def first_build(data, tmp_path):
+	cfgp = config_file(tmp_path)
+	assert run_job(data, cfgp, "nightly", today=TODAY, run=lambda *a, **k: None)["ok"]
+	return cfgp, site_files(data)
+
+
+def test_missing_log_keeps_the_site(data, tmp_path):
+	cfgp, before = first_build(data, tmp_path)
+	(data / "detections.csv").rename(data / "moved-away.csv")
+	result = run_job(data, cfgp, "nightly", today=TODAY, run=lambda *a, **k: None)
+	assert result["ok"] is False and "missing" in result["detail"]
+	assert site_files(data) == before
+
+
+def test_shrunken_log_keeps_the_site_and_publishes_nothing(data, tmp_path):
+	cfgp, before = first_build(data, tmp_path)
+	lines = (data / "detections.csv").read_text(encoding="utf-8").splitlines(keepends=True)
+	lines[1] = lines[1].replace(",mph,", ',"mph,', 1)  # a stray quote swallows every later row
+	(data / "detections.csv").write_text("".join(lines), encoding="utf-8")
+	calls = []
+	cfgp = config_file(tmp_path, publish_target="speedcam-pub@192.168.1.101:")
+	result = run_job(data, cfgp, "now", today=TODAY, run=lambda cmd, **kw: calls.append(cmd))
+	assert result["ok"] is False and "fewer" in result["detail"]
+	assert calls == [] and site_files(data) == before
+
+
+def test_damaged_log_is_reported(data, tmp_path):
+	from speedcam.report import read_passes
+	with open(data / "detections.csv", "a", encoding="utf-8") as f:
+		f.write('2026-12-09T08:00:00,"' + "x" * 200000 + '"\n')  # a field past the csv limit
+	problems = []
+	read_passes(data / "detections.csv", datetime.min, datetime.max, problems)
+	assert problems and "damaged" in problems[0]
