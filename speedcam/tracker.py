@@ -12,6 +12,7 @@ from .speed import Sample
 VELOCITY_SAMPLES = 5  # recent samples used to estimate an object's velocity
 PIECE_GAP_MAIN = 64  # main px: an unclaimed piece of motion this close beside a followed vehicle is part of it
 PIECE_OVERLAP = 0.5  # ...when they overlap vertically by at least this share of the shorter one
+MAX_VEHICLE_PX = 300  # main px: joined pieces can't be longer than one vehicle (cars here are ~140-200)
 
 
 def _beside(a: Blob, b: Blob) -> float | None:
@@ -108,7 +109,8 @@ class Tracker:
 			if bi in used_b:
 				continue
 			near = [(gap, ti) for ti, mine in claimed.items() for mi in mine
-				if (gap := _beside(blobs[mi], b)) is not None and gap <= self.piece_gap_px]
+				if (gap := _beside(blobs[mi], b)) is not None and gap <= self.piece_gap_px
+				and _combine([blobs[i] for i in mine] + [b]).bbox[2] <= MAX_VEHICLE_PX]  # a car close behind stays its own
 			if near:
 				claimed[min(near)[1]].append(bi)
 				used_b.add(bi)

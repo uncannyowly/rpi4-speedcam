@@ -160,3 +160,13 @@ def test_car_first_seen_already_split_is_one_pass():
 	for main, small, t_ns in make_frames([Obj(540, 450, 500, w=200, h=60)], 200, lores=(320, 240), occluders=[(620, 50)]):
 		dets += p.process(main, small, t_ns, T0 + timedelta(microseconds=t_ns / 1000)).detections
 	assert len(dets) == 1, [round(d.speed.mps, 2) for d in dets]
+
+
+def test_two_cars_close_together_stay_two_passes():
+	# a second car 60 px behind the first is beside it, but together they're far longer than one vehicle
+	p = Pipeline(Config(hotspots=[], calibration=CAL, settings=Settings()))
+	dets = []
+	cars = [Obj(-100, 450, 500, w=160, h=60), Obj(-320, 450, 500, w=160, h=60)]
+	for main, small, t_ns in make_frames(cars, 260, lores=(320, 240)):
+		dets += p.process(main, small, t_ns, T0 + timedelta(microseconds=t_ns / 1000)).detections
+	assert len(dets) == 2, [round(d.speed.mps, 2) for d in dets]
