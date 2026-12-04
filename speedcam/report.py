@@ -1,0 +1,185 @@
+"""Speeder report numbers for a date range, read from the detection log.
+
+Vehicles are passes at or above the report floor (slower ones are people walking or cars
+parking). Speed figures use confident passes only; vehicle counts include every vehicle.
+"""
+from __future__ import annotations
+
+import csv
+import math
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from .config import Settings
+from .geometry import MPS_TO
+from .rules import is_excessive, is_speeder, is_vehicle
+from .weather import WEATHER_GROUPS, condition_group
+
+DAYPARTS = ["dawn", "day", "dusk", "night"]
+WORST_N = 6
+MAX_SPAN_DAYS = 366
+PRESETS = ("7d", "30d", "this-month", "last-month")
+
+
+@dataclass(frozen=True)
+class Pass:
+	time: datetime
+	mps: float  # average over the pass
+	min_mps: float  # slowest half second
+	max_mps: float  # fastest half second
+	direction: str
+	confident: bool
+	weather: str
+	temp: float | None
+	temp_unit: str
+	daypart: str
+	snapshot: str
+	bbox: tuple[int, int, int, int] | None
+
+
+def _parse(row: dict) -> Pass | None:
+	try:
+		t = datetime.fromisoformat(row["time"])
+		mps = float(row["speed_mps"])
+		k = MPS_TO.get(row.get("unit") or "", 0)
+		lo = float(row["speed_min"]) / k if row.get("speed_min") and k else mps
+		hi = float(row["speed_max"]) / k if row.get("speed_max") and k else mps
+		temp = float(row["temp"]) if row.get("temp") else None
+		bbox = None
+		if row.get("bbox"):
+			parts = tuple(int(v) for v in row["bbox"].split())
+			if len(parts) == 4 and parts[2] > 0 and parts[3] > 0:
+				bbox = parts
+	except (KeyError, TypeError, ValueError, AttributeError):
+		return None  # damaged, or a line the camera was still writing
+	return Pass(t, mps, lo, hi, row.get("direction") or "", row.get("confidence") == "ok", row.get("weather") or "",
+		temp, row.get("temp_unit") or "", row.get("daypart") or "", row.get("snapshot") or "", bbox)
+
+
+def read_passes(csv_path: Path, start: datetime, end: datetime) -> list[Pass]:
+	"""Passes with start <= time < end. Never fails on a damaged line; it is skipped."""
+	csv_path = Path(csv_path)
+	if not csv_path.exists():
+		return []
+	out = []
+	with open(csv_path, newline="", encoding="utf-8", errors="replace") as f:
+		try:
+			for row in csv.DictReader(f):
+				p = _parse(row)
+				if p is not None and start <= p.time < end:
+					out.append(p)
+		except csv.Error:
+			pass  # a broken tail; keep what was read
+	return out
+
+
+@dataclass
+class Bucket:
+	vehicles: int = 0  # passes at or above the floor, any confidence
+	confident: int = 0  # of those, confident readings
+	speeders: int = 0  # confident readings over the limit
+	sum_mps: float = 0.0  # over confident readings
+
+	@property
+	def pct(self) -> float | None:
+		"""Share of confident readings that were speeding, in percent."""
+		return round(100 * self.speeders / self.confident, 1) if self.confident else None
+
+	@property
+	def avg_mps(self) -> float | None:
+		return self.sum_mps / self.confident if self.confident else None
+
+	def add(self, p: Pass, s: Settings) -> None:
+		self.vehicles += 1
+		if p.confident:
+			self.confident += 1
+			self.sum_mps += p.mps
+			if is_speeder(p.mps, s):
+				self.speeders += 1
+
+
+@dataclass
+class Report:
+	start: date
+	end: date
+	settings: Settings
+	total: Bucket
+	left_out_slow: int
+	low_confidence: int
+	excessive: int
+	p85_mps: float | None
+	top: Pass | None
+	by_hour: list[Bucket]
+	by_daypart: dict[str, Bucket]
+	weekday: Bucket
+	weekend: Bucket
+	by_direction: dict[str, Bucket]
+	by_weather: dict[str, Bucket]
+	by_day: list[tuple[date, Bucket]]
+	worst: list[Pass]
+
+
+def p85(speeds: list[float]) -> float | None:
+	"""The speed 85% of drivers stay at or under (nearest-rank)."""
+	if not speeds:
+		return None
+	ordered = sorted(speeds)
+	return ordered[math.ceil(0.85 * len(ordered)) - 1]
+
+
+def build_report(passes: list[Pass], settings: Settings, start: date, end: date) -> Report:
+	s = settings
+	total, weekday, weekend = Bucket(), Bucket(), Bucket()
+	by_hour = [Bucket() for _ in range(24)]
+	by_daypart = {k: Bucket() for k in DAYPARTS}
+	by_direction: dict[str, Bucket] = {}
+	by_weather = {g: Bucket() for g in WEATHER_GROUPS}
+	days = {start + timedelta(days=i): Bucket() for i in range((end - start).days + 1)}
+	left_out = low = excessive = 0
+	confident = []
+	for p in passes:
+		day = p.time.date()
+		if day not in days:
+			continue
+		if not is_vehicle(p.mps, s):
+			left_out += 1
+			continue
+		for b in (total, by_hour[p.time.hour], by_daypart.setdefault(p.daypart or "unknown", Bucket()),
+				weekend if p.time.weekday() >= 5 else weekday, by_direction.setdefault(p.direction or "unknown", Bucket()),
+				by_weather[condition_group(p.weather)], days[day]):
+			b.add(p, s)
+		if p.confident:
+			confident.append(p)
+			excessive += is_excessive(p.mps, s)
+		else:
+			low += 1
+	worst = sorted(confident, key=lambda p: p.mps, reverse=True)[:WORST_N]
+	return Report(start, end, s, total, left_out, low, excessive, p85([p.mps for p in confident]),
+		worst[0] if worst else None, by_hour, by_daypart, weekday, weekend, by_direction, by_weather,
+		list(days.items()), worst)
+
+
+def resolve_range(preset: str | None, start: str | None, end: str | None, today: date) -> tuple[date, date]:
+	"""A preset ("7d", "30d", "this-month", "last-month") or two ISO dates; 7d by default."""
+	if start or end:
+		try:
+			a, b = date.fromisoformat(start or ""), date.fromisoformat(end or "")
+		except ValueError:
+			raise ValueError("Dates must look like 2026-12-03.") from None
+		if b < a:
+			raise ValueError("The end date is before the start date.")
+		if (b - a).days + 1 > MAX_SPAN_DAYS:
+			raise ValueError("Pick a range of a year or less.")
+		return a, b
+	preset = preset or "7d"
+	if preset == "7d":
+		return today - timedelta(days=6), today
+	if preset == "30d":
+		return today - timedelta(days=29), today
+	if preset == "this-month":
+		return today.replace(day=1), today
+	if preset == "last-month":
+		last = today.replace(day=1) - timedelta(days=1)
+		return last.replace(day=1), last
+	raise ValueError(f"Unknown range {preset!r}. Use 7d, 30d, this-month or last-month.")

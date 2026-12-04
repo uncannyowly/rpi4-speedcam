@@ -1,0 +1,110 @@
+import csv
+from datetime import date, datetime
+
+import pytest
+
+from speedcam.config import Settings
+from speedcam.report import Pass, build_report, read_passes, resolve_range
+from speedcam.store import COLUMNS
+
+MPH = 1 / 2.2369363
+
+
+def p(hh, mm, mph, weather="sunny", part="day", confident=True, direction="L→R", day=1):
+	mps = mph * MPH
+	return Pass(datetime(2026, 12, day, hh, mm), mps, mps, mps, direction, confident, weather, 60.0, "°F", part,
+		f"snaps/2026-12-0{day}/{hh:02d}{mm:02d}00_000000_1.jpg", (500, 400, 80, 60))
+
+
+def fixture():
+	"""Tuesday 2026-12-01."""
+	return [
+		p(7, 0, 3),
+		p(8, 10, 20), p(8, 40, 24), p(9, 0, 25.3), p(17, 10, 25.6), p(17, 20, 30, direction="R→L"),
+		p(23, 0, 36, weather="rainy", part="night"),
+		p(12, 0, 40, weather="", confident=False),
+	]
+
+
+def counts(b):
+	return (b.vehicles, b.confident, b.speeders)
+
+
+def test_report_numbers():
+	rep = build_report(fixture(), Settings(), date(2026, 11, 30), date(2026, 12, 2))
+	assert counts(rep.total) == (7, 6, 3)
+	assert rep.total.pct == 50.0
+	assert (rep.left_out_slow, rep.low_confidence, rep.excessive) == (1, 1, 1)
+	assert rep.p85_mps == pytest.approx(36 * MPH)
+	assert rep.total.avg_mps / MPH == pytest.approx(26.82, abs=0.01)
+	assert rep.top.mps == pytest.approx(36 * MPH)
+	assert [round(x.mps / MPH, 1) for x in rep.worst] == [36, 30, 25.6, 25.3, 24, 20]
+	assert counts(rep.by_hour[17]) == (2, 2, 2)
+	assert counts(rep.by_hour[12]) == (1, 0, 0)
+	assert counts(rep.by_hour[7]) == (0, 0, 0)  # the 3 mph walker counts for nothing
+	assert rep.weekend.confident == 0 and rep.weekend.pct is None
+	assert counts(rep.by_weather["rain"]) == (1, 1, 1)
+	assert list(rep.by_weather) == ["clear", "cloudy", "rain", "fog", "snow/ice", "unknown"]
+	assert rep.by_daypart["night"].speeders == 1
+	assert list(rep.by_daypart)[:4] == ["dawn", "day", "dusk", "night"]
+	assert counts(rep.by_direction["R→L"]) == (1, 1, 1)
+	assert [d for d, _ in rep.by_day] == [date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 2)]
+	assert rep.by_day[1][1].vehicles == 7 and rep.by_day[0][1].vehicles == 0
+
+
+def test_empty_report():
+	rep = build_report([], Settings(), date(2026, 11, 27), date(2026, 12, 3))
+	assert counts(rep.total) == (0, 0, 0)
+	assert rep.total.pct is None and rep.total.avg_mps is None
+	assert rep.p85_mps is None and rep.top is None and rep.worst == []
+	assert len(rep.by_hour) == 24 and all(counts(b) == (0, 0, 0) for b in rep.by_hour)
+	assert len(rep.by_day) == 7
+
+
+def write_csv(path, rows, tail=""):
+	with open(path, "w", newline="", encoding="utf-8") as f:
+		w = csv.DictWriter(f, fieldnames=COLUMNS)
+		w.writeheader()
+		for r in rows:
+			w.writerow(r)
+		f.write(tail)
+
+
+def row(t, mph=30.0, confidence="ok", bbox="500 400 80 60", temp="58"):
+	mps = mph * MPH
+	return {"time": t, "speed": f"{mph:.1f}", "unit": "mph", "speed_mps": f"{mps:.3f}", "direction": "L→R",
+		"confidence": confidence, "frames": "30", "snapshot": "snaps/x.jpg", "speed_min": f"{mph - 1:.1f}",
+		"speed_max": f"{mph + 1:.1f}", "weather": "sunny", "temp": temp, "temp_unit": "°F" if temp else "",
+		"daypart": "day", "bbox": bbox}
+
+
+def test_read_passes_skips_damaged_lines(tmp_path):
+	path = tmp_path / "detections.csv"
+	write_csv(path, [row("2026-12-01T10:00:00"), {"time": "nonsense"}, row("2026-12-01T11:00:00", bbox="", temp="")],
+		tail="2026-12-01T12:00:00,30.0,mp")  # the camera was mid-append
+	got = read_passes(path, datetime(2026, 12, 1), datetime(2026, 12, 2))
+	assert [x.time.hour for x in got] == [10, 11]
+	assert got[0].bbox == (500, 400, 80, 60) and got[1].bbox is None
+	assert got[0].temp == 58.0 and got[1].temp is None
+	assert got[0].min_mps == pytest.approx(29 * MPH, abs=0.01) and got[0].max_mps == pytest.approx(31 * MPH, abs=0.01)
+	assert read_passes(tmp_path / "missing.csv", datetime(2026, 12, 1), datetime(2026, 12, 2)) == []
+
+
+def test_read_passes_range_is_half_open(tmp_path):
+	path = tmp_path / "detections.csv"
+	write_csv(path, [row("2026-12-01T00:00:00"), row("2026-12-02T00:00:00")])
+	got = read_passes(path, datetime(2026, 12, 1), datetime(2026, 12, 2))
+	assert [x.time for x in got] == [datetime(2026, 12, 1)]
+
+
+def test_resolve_range():
+	today = date(2026, 12, 3)
+	assert resolve_range("7d", None, None, today) == (date(2026, 11, 27), today)
+	assert resolve_range(None, None, None, today) == (date(2026, 11, 27), today)
+	assert resolve_range("30d", None, None, today) == (date(2026, 11, 4), today)
+	assert resolve_range("this-month", None, None, today) == (date(2026, 12, 1), today)
+	assert resolve_range("last-month", None, None, today) == (date(2026, 11, 1), date(2026, 11, 30))
+	assert resolve_range(None, "2026-11-01", "2026-11-15", today) == (date(2026, 11, 1), date(2026, 11, 15))
+	for bad in (("week", None, None), (None, "2026-11-15", "2026-11-01"), (None, "2025-10-01", "2026-11-05"), (None, "soon", "2026-11-05")):
+		with pytest.raises(ValueError):
+			resolve_range(*bad, today)
