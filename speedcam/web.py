@@ -15,7 +15,7 @@ from pathlib import Path
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 from werkzeug.security import safe_join
 
-from .config import config_to_json
+from .config import DIRECTIONS, config_to_json
 from .correction import drives, factors
 from .geometry import MAIN_SIZE
 from . import system
@@ -27,6 +27,8 @@ from .weather import WEATHER_LABELS
 STATIC = Path(__file__).parent / "static"
 IMAGE = {"width": MAIN_SIZE[0], "height": MAIN_SIZE[1]}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+PER_PAGE = (25, 50, 100)  # gallery cards per page; the first is the default
+THUMB_W = 400  # gallery previews, px wide
 
 
 RESTART = ["sudo", "-n", "systemctl", "restart", "--no-block", "speedcam"]
@@ -194,11 +196,81 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 	def snaps(p):
 		return send_from_directory(rt.store.data_dir / "snaps", p)
 
+	def _snap_file(p: str) -> str | None:
+		"""A snapshot's file, only from inside data/snaps: "snaps/../x" and absolute paths are refused."""
+		if not p.startswith("snaps/"):
+			return None
+		path = safe_join(str(rt.store.data_dir / "snaps"), p[len("snaps/"):])
+		return path if path is not None and os.path.isfile(path) else None
+
+	@app.get("/thumb/<path:p>")
+	def thumb(p):
+		"""A small preview for the gallery; snapshots never change, so the browser keeps it."""
+		path = _snap_file(p)
+		if path is None:
+			abort(404)
+		from PIL import Image
+		try:
+			with Image.open(path) as im:
+				im.draft("RGB", (THUMB_W, THUMB_W))  # JPEG decodes at 1/2 or 1/4 size: fast on the Pi
+				img = im.convert("RGB")
+		except OSError:
+			abort(404)
+		img.thumbnail((THUMB_W, THUMB_W))
+		buf = io.BytesIO()
+		img.save(buf, "JPEG", quality=80)
+		return Response(buf.getvalue(), mimetype="image/jpeg", headers={"Cache-Control": "max-age=604800, immutable"})
+
+	@app.get("/api/gallery/days")
+	def gallery_days():
+		"""Days that still have pictures, newest first."""
+		snaps = rt.store.data_dir / "snaps"
+		days = []
+		for d in snaps.iterdir() if snaps.is_dir() else []:
+			try:
+				date.fromisoformat(d.name)
+			except ValueError:
+				continue
+			if len(d.name) == 10 and d.is_dir() and any(d.glob("*.jpg")):
+				days.append(d.name)
+		return jsonify(sorted(days, reverse=True))
+
+	@app.get("/api/gallery")
+	def gallery():
+		"""One page of a day's passes that still have pictures, newest first, corrected like the
+		list's rows. Filters: from <= hour < to, shown speed >= min, direction."""
+		a = request.args
+		try:
+			day = date.fromisoformat(a.get("day", ""))
+			lo, hi, least = int(a.get("from", 0)), int(a.get("to", 24)), int(a.get("min", 0))
+			page, per = int(a.get("page", 1)), int(a.get("per", PER_PAGE[0]))
+		except ValueError:
+			return jsonify(error="Bad gallery filter."), 400
+		way = a.get("dir", "")
+		if not 0 <= lo < hi <= 24 or least < 0 or page < 1 or per not in PER_PAGE or way not in ("", *DIRECTIONS):
+			return jsonify(error="Bad gallery filter."), 400
+		unit, picked = rt.cfg.settings.unit, []
+		for row in rt.store.day_rows(day):
+			if way and row.get("direction") != way:
+				continue
+			try:
+				hour = int(row["time"][11:13])
+				shown = rt.store.shown(row)
+				speed = display_speed(float(shown["speed_mps"]), unit)
+			except (KeyError, ValueError):
+				continue  # a damaged line
+			if lo <= hour < hi and speed >= least and _snap_file(row.get("snapshot") or "") is not None:
+				picked.append(shown)
+		picked.sort(key=lambda r: (r["time"], r["snapshot"]), reverse=True)
+		pages = max(1, -(-len(picked) // per))
+		page = min(page, pages)
+		return jsonify(rows=picked[(page - 1) * per:page * per], total=len(picked), page=page, pages=pages, per=per)
+
 	@app.get("/view/<path:p>")
 	def view(p):
 		"""A snapshot with its numbers in the corners, drawn on a copy; the file stays clean."""
-		path = safe_join(str(rt.store.data_dir), p)
-		if path is None or not p.startswith("snaps/") or not os.path.isfile(path):
+		path = _snap_file(p)
+		if path is None:
 			abort(404)
 		row = rt.store.find(p)
 		passed = pass_from_row(row) if row is not None else None
@@ -214,9 +286,9 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 
 	@app.get("/reminder/<path:p>")
 	def reminder(p):
-		"""A printable Word reminder for a listed pass: sign, stamped picture, friendly message."""
-		path = safe_join(str(rt.store.data_dir), p)
-		if path is None or not p.startswith("snaps/") or not os.path.isfile(path):
+		"""A printable Word reminder for a pass with a picture: sign, stamped picture, friendly message."""
+		path = _snap_file(p)
+		if path is None:
 			abort(404)
 		row = rt.store.find(p)
 		passed = pass_from_row(row) if row is not None else None

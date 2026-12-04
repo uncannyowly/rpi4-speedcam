@@ -385,3 +385,104 @@ def test_reminder_starts_at_the_limit_plus_five(client):
 	assert client.get("/api/config").get_json()["remind_at"] == 30
 	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
 	assert "shown >= cfg.remind_at" in js  # the +N diamond still marks anything over the limit
+
+
+MPH = 2.2369363
+
+
+def at(hh, mm, ss, mph, way="L→R", track=1):
+	"""A pass on 2026-12-03 at a given time, speed and direction."""
+	from dataclasses import replace
+	from datetime import datetime
+	return replace(det(track_id=track, mps=mph / MPH), time=datetime(2026, 12, 3, hh, mm, ss), label=way)
+
+
+def test_gallery_days(client, rt):
+	snaps = rt.store.data_dir / "snaps"
+	rt.store.add(det(), "mph")  # makes snaps/2026-12-03
+	(snaps / "2026-12-01").mkdir()
+	(snaps / "2026-12-01" / "a.jpg").write_bytes(b"x")
+	(snaps / "2026-11-30").mkdir()  # emptied by retention
+	(snaps / "junk").mkdir()
+	assert client.get("/api/gallery/days").get_json() == ["2026-12-03", "2026-12-01"]
+
+
+def test_gallery_filters_and_pages(client, rt):
+	for hh, mm, ss, mph, way in ((7, 10, 0, 20, "L→R"), (12, 0, 1, 31, "L→R"), (12, 0, 2, 26, "R→L"), (17, 30, 0, 40, "R→L")):
+		rt.store.add(at(hh, mm, ss, mph, way, track=ss + mm), "mph")
+	def times(query):
+		data = client.get("/api/gallery?day=2026-12-03" + query).get_json()
+		return [r["time"][11:] for r in data["rows"]]
+	everything = client.get("/api/gallery?day=2026-12-03").get_json()
+	assert (everything["total"], everything["page"], everything["pages"], everything["per"]) == (4, 1, 1, 25)
+	assert times("") == ["17:30:00", "12:00:02", "12:00:01", "07:10:00"]  # newest first
+	assert times("&from=12&to=17") == ["12:00:02", "12:00:01"]  # 17:30 is past "to 5 PM"
+	assert times("&min=30") == ["17:30:00", "12:00:01"]
+	assert times("&dir=R%E2%86%92L") == ["17:30:00", "12:00:02"]
+	assert times("&min=30&dir=L%E2%86%92R&from=12") == ["12:00:01"]
+	assert client.get("/api/gallery?day=2026-12-04").get_json()["total"] == 0
+
+
+def test_gallery_pages_of_25_50_100(client, rt):
+	for i in range(27):
+		rt.store.add(at(9, 0, i, 20, track=i + 1), "mph")
+	first = client.get("/api/gallery?day=2026-12-03").get_json()
+	assert (len(first["rows"]), first["total"], first["pages"]) == (25, 27, 2)
+	second = client.get("/api/gallery?day=2026-12-03&page=2").get_json()
+	assert [r["time"][11:] for r in second["rows"]] == ["09:00:01", "09:00:00"]
+	assert len(client.get("/api/gallery?day=2026-12-03&per=50").get_json()["rows"]) == 27
+	assert client.get("/api/gallery?day=2026-12-03&page=9").get_json()["page"] == 2  # past the end: the last page
+
+
+def test_gallery_rows_are_corrected(client, rt):
+	rt.store.add(at(8, 0, 0, 20), "mph")
+	assert client.post("/api/config", json={"add_cal_check": {"date": "2026-12-01", "driven": 18, "measured": 20,
+		"unit": "mph", "direction": "L→R"}}).status_code == 200
+	row = client.get("/api/gallery?day=2026-12-03").get_json()["rows"][0]
+	assert float(row["speed_mps"]) * MPH == pytest.approx(18, abs=0.01)
+	assert client.get("/api/gallery?day=2026-12-03&min=19").get_json()["total"] == 0  # filtered on the corrected speed
+
+
+def test_gallery_leaves_out_missing_pictures(client, rt):
+	keep = rt.store.add(at(8, 0, 0, 20), "mph")
+	gone = rt.store.add(at(8, 0, 1, 20, track=2), "mph")
+	(rt.store.data_dir / gone["snapshot"]).unlink()
+	data = client.get("/api/gallery?day=2026-12-03").get_json()
+	assert data["total"] == 1 and data["rows"][0]["snapshot"] == keep["snapshot"]
+
+
+def test_gallery_rejects_bad_params(client):
+	for q in ("", "?day=yesterday", "?day=2026-12-03&per=30", "?day=2026-12-03&page=0", "?day=2026-12-03&from=5&to=5",
+			"?day=2026-12-03&to=25", "?day=2026-12-03&min=-1", "?day=2026-12-03&dir=up", "?day=2026-12-03&page=x"):
+		assert client.get("/api/gallery" + q).status_code == 400, q
+
+
+def test_thumb_is_a_small_cached_jpeg(client, rt):
+	import io
+	from PIL import Image
+	row = rt.store.add(det(), "mph")
+	r = client.get("/thumb/" + row["snapshot"])
+	assert r.status_code == 200 and r.mimetype == "image/jpeg"
+	assert Image.open(io.BytesIO(r.data)).size == (400, 300)
+	assert "immutable" in r.headers["Cache-Control"]
+	assert client.get("/thumb/snaps/2026-12-03/missing.jpg").status_code == 404
+
+
+def test_snapshot_routes_stay_inside_snaps(client, rt):
+	rt.store.add(det(), "mph")  # detections.csv now exists beside snaps/
+	for route in ("/view/", "/reminder/", "/thumb/"):
+		for p in ("snaps/../detections.csv", "snaps//etc/hostname", "detections.csv"):
+			assert client.get(route + p).status_code == 404, route + p
+
+
+def test_reminder_and_view_for_a_pass_only_in_the_log(tmp_path, monkeypatch):
+	import speedcam.store as store_mod
+	monkeypatch.setattr(store_mod, "RECENT_MAX", 1)
+	rt = Runtime(Config(), tmp_path / "config.json", DetectionStore(tmp_path / "data"))
+	client = create_app(rt).test_client()
+	old = rt.store.add(at(8, 0, 0, 33), "mph")
+	rt.store.add(at(8, 0, 1, 20, track=2), "mph")  # pushes the first out of the list
+	assert old["snapshot"] not in [r["snapshot"] for r in rt.store.recent(10)]
+	assert client.get("/reminder/" + old["snapshot"]).status_code == 200
+	raw = (rt.store.data_dir / old["snapshot"]).read_bytes()
+	assert client.get("/view/" + old["snapshot"]).data != raw  # stamped, not the plain picture
