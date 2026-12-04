@@ -20,7 +20,7 @@ from .correction import drives, factors
 from .geometry import MAIN_SIZE
 from . import system
 from .report import pass_from_row, resolve_range
-from .rules import display_speed, limit
+from .rules import display_speed, limit, under_line
 from .runtime import Runtime
 from .weather import WEATHER_LABELS
 
@@ -74,7 +74,7 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 	def config_json():
 		s, checks = rt.cfg.settings, rt.cfg.cal_checks
 		n = drives(checks)
-		return {**config_to_json(rt.cfg), "image": IMAGE, "limit": limit(s),
+		return {**config_to_json(rt.cfg), "image": IMAGE, "limit": limit(s), "remind_at": under_line(s),
 			"floor": display_speed(s.report_floor_mps, s.unit), "weather_labels": WEATHER_LABELS,
 			"corrections": {d: {"factor": f, "drives": n[d]} for d, f in factors(checks).items()}}
 

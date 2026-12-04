@@ -378,3 +378,10 @@ def test_over_limit_rows_offer_the_reminder():
 	from pathlib import Path
 	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
 	assert '"/reminder/" + row.snapshot' in js and '"Print reminder"' in js and ".download" in js
+
+
+def test_reminder_starts_at_the_limit_plus_five(client):
+	from pathlib import Path
+	assert client.get("/api/config").get_json()["remind_at"] == 30
+	js = (Path(__file__).parent.parent / "speedcam" / "static" / "app.js").read_text()
+	assert "shown >= cfg.remind_at" in js  # the +N diamond still marks anything over the limit

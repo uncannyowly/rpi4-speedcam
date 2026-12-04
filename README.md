@@ -17,7 +17,7 @@ corners: average speed (top left), max and min (top right), date and time (botto
 and weather (bottom right). The report's pictures carry the same corners; the saved
 snapshots themselves stay clean.
 
-A pass over the limit also gets a **Print reminder** link. It downloads a one-page Word
+A pass 5 or more over the limit (30 mph and up) also gets a **Print reminder** link. It downloads a one-page Word
 file to print and hand to the driver: a SPEED LIMIT sign (the limit from Settings), the
 car's picture cropped around it with the same corner numbers, and "Friendly reminder: the
 speed limit is 25 mph in residential neighborhoods." followed, after a blank line, by "There

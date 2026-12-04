@@ -452,6 +452,8 @@ function detItem(row, isNew) {
 		dia.title = `${shown - cfg.limit} over the limit`;
 		dia.append(el("i", "", `+${shown - cfg.limit}`));
 		line.append(dia);
+	}
+	if (cfg && row.confidence === "ok" && shown >= cfg.remind_at) { // 5 or more over: worth a printed reminder
 		remind = el("a", "remind", "Print reminder"); // a one-page Word file to hand to the driver
 		remind.href = "/reminder/" + row.snapshot;
 		remind.download = ""; // the Pi names the file
