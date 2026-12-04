@@ -95,3 +95,99 @@ def test_stream_fps_setting():
 	for bad in (0, 31):
 		with pytest.raises(ValueError):
 			apply_update(Config(), {"settings": {"stream_fps": bad}})
+
+
+# ---------- report, weather and publishing settings ----------
+import json
+from datetime import date, timedelta
+
+from speedcam.config import CalCheck, config_to_json
+
+
+def _settings(**kw):
+	return apply_update(Config(), {"settings": kw}).settings
+
+
+def test_new_settings_defaults():
+	data = config_to_json(Config())
+	s = data["settings"]
+	assert s["speed_limit_mps"] == 11.176 and s["report_floor_mps"] == 2.2352
+	assert s["keep_days"] == 30 and s["keep_speeder_days"] == 365
+	assert s["site_title"] == "Golden Eagle Speed Cam"
+	assert s["weather_entity"] == "weather.home"
+	assert s["lat"] is None and s["lon"] is None
+	assert s["publish_nightly"] is False and s["publish_target"] == ""
+	assert data["cal_check"] is None
+
+
+def test_speed_limit_range():
+	assert _settings(speed_limit_mps=13.4112).speed_limit_mps == 13.4112
+	with pytest.raises(ValueError, match="speed_limit_mps must be between 1.0 and 60.0"):
+		_settings(speed_limit_mps=0.5)
+
+
+def test_site_title_stripped_and_no_control_chars():
+	assert _settings(site_title="  Elm  ").site_title == "Elm"
+	with pytest.raises(ValueError):
+		_settings(site_title="a\nb")
+	with pytest.raises(ValueError):
+		_settings(site_title="")
+
+
+def test_publish_target_rejects_options():
+	with pytest.raises(ValueError):
+		_settings(publish_target="-oProxyCommand=x")
+	assert _settings(publish_target="speedcam-pub@192.168.1.101:").publish_target == "speedcam-pub@192.168.1.101:"
+	assert _settings(publish_target="").publish_target == ""
+
+
+def test_publish_nightly_must_be_bool():
+	assert _settings(publish_nightly=True).publish_nightly is True
+	with pytest.raises(ValueError):
+		_settings(publish_nightly="yes")
+
+
+def test_coords():
+	with pytest.raises(ValueError):
+		_settings(lat=95)
+	with pytest.raises(ValueError):
+		_settings(lon=-181)
+	assert _settings(lat="", lon=None).lat is None
+	s = _settings(lat=41.5, lon=-87.25)
+	assert (s.lat, s.lon) == (41.5, -87.25)
+
+
+def test_weather_entity_pattern():
+	assert _settings(weather_entity="weather.monkey_island").weather_entity == "weather.monkey_island"
+	with pytest.raises(ValueError):
+		_settings(weather_entity="sensor.outside")
+
+
+def test_cal_check_round_trip(tmp_path):
+	path = tmp_path / "config.json"
+	cfg = apply_update(Config(), {"cal_check": {"date": "2026-12-01", "driven": 25, "measured": 24.6, "unit": "mph"}})
+	assert cfg.cal_check == CalCheck("2026-12-01", 25.0, 24.6, "mph")
+	save_config(cfg, path)
+	assert load_config(path).cal_check == cfg.cal_check
+	assert apply_update(cfg, {"cal_check": None}).cal_check is None
+
+
+def test_cal_check_future_date_rejected():
+	tomorrow = (date.today() + timedelta(days=1)).isoformat()
+	with pytest.raises(ValueError):
+		apply_update(Config(), {"cal_check": {"date": tomorrow, "driven": 25, "measured": 25, "unit": "mph"}})
+	with pytest.raises(ValueError):
+		apply_update(Config(), {"cal_check": {"date": "2026-12-01", "driven": 0, "measured": 25, "unit": "mph"}})
+
+
+def test_old_config_file_loads_with_defaults(tmp_path):
+	path = tmp_path / "config.json"
+	path.write_text(json.dumps({
+		"hotspots": [],
+		"calibration": None,
+		"settings": {"unit": "mph", "min_object_px": 1500, "sensitivity": 50, "min_log_speed_mps": 0.5, "fps": 45, "stream_fps": 15},
+	}))
+	cfg = load_config(path)
+	assert cfg.settings.fps == 45
+	assert cfg.settings.speed_limit_mps == 11.176
+	assert cfg.cal_check is None

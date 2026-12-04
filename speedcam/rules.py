@@ -1,0 +1,39 @@
+"""Who counts as a vehicle and who counts as a speeder.
+
+Speeds are judged as people see them: the average speed rounded to a whole number in the
+display unit. 25.3 mph shows as 25 and is not over a 25 limit; 25.6 shows as 26 and is "+1".
+"""
+from __future__ import annotations
+
+import math
+
+from .config import Settings
+from .geometry import MPS_TO
+
+EXCESSIVE_OVER = 10  # "10 or more over" is the report's excessive tier
+
+
+def display_speed(mps: float, unit: str) -> int:
+	"""Whole number as shown on the page, rounding halves up like JavaScript's Math.round."""
+	return math.floor(mps * MPS_TO[unit] + 0.5)
+
+
+def limit(s: Settings) -> int:
+	return display_speed(s.speed_limit_mps, s.unit)
+
+
+def over_by(mps: float, s: Settings) -> int:
+	return display_speed(mps, s.unit) - limit(s)
+
+
+def is_speeder(mps: float, s: Settings) -> bool:
+	return over_by(mps, s) > 0
+
+
+def is_excessive(mps: float, s: Settings) -> bool:
+	return over_by(mps, s) >= EXCESSIVE_OVER
+
+
+def is_vehicle(mps: float, s: Settings) -> bool:
+	"""Slower passes are left out of counts and speeds: people walking, cars parking."""
+	return mps >= s.report_floor_mps
