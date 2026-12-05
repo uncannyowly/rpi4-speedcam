@@ -158,7 +158,7 @@ def too_dark(snapshot: Path) -> bool:
 		with Image.open(snapshot) as im:
 			im.draft("L", (im.width // 8, im.height // 8))  # JPEG decodes small and fast
 			return ImageStat.Stat(im.convert("L")).mean[0] < DARK_MEAN
-	except (OSError, ValueError):
+	except Exception:  # noqa: BLE001 - an odd file (Pillow divides by zero on tiny JPEGs) must never stop the build
 		return False
 
 

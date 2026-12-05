@@ -168,6 +168,13 @@ def test_too_dark(tmp_path):
 	assert not too_dark(tmp_path / "gone.jpg")  # missing: the card says "No picture", as before
 
 
+def test_too_dark_never_stops_the_build(tmp_path):
+	Image.fromarray(np.full((4, 4, 3), 0, np.uint8)).save(tmp_path / "tiny.jpg", "JPEG")
+	(tmp_path / "junk.jpg").write_bytes(b"not a picture")
+	assert not too_dark(tmp_path / "tiny.jpg")
+	assert not too_dark(tmp_path / "junk.jpg")
+
+
 def _fastest(h):
 	return h.split(">Fastest passes<", 1)[1].split("</section>", 1)[0]
 
