@@ -4,7 +4,7 @@ A speed camera for a Raspberry Pi 4 with a Camera Module v2 (IMX219). It watches
 path, boxes anything moving inside your hot spots, and works out its speed from a
 distance you measured once on site. Everything happens in a web page:
 
-    http://192.168.1.236:8080/
+    http://192.168.1.175:8080/
 
 The page is styled like road signage. It shows the live camera view with a CCTV
 overlay drawn by the browser (REC, the Pi's date and time, frame rate, moving objects,
@@ -208,7 +208,7 @@ The old robot navigation app was retired; it is archived in
 Source lives on the desktop in `/mnt/data/git/pi-speedcam`. Tests need OpenCV and
 Pillow, so they run on the Pi (about 4 minutes):
 
-    ./deploy.sh && ssh pi@192.168.1.236 'cd ~/speedcam && python3 -m pytest -q'
+    ./deploy.sh && ssh pi@192.168.1.175 'cd ~/speedcam && python3 -m pytest -q'
 
 Packages (all from apt): python3-picamera2, python3-opencv, python3-numpy, python3-flask,
 python3-pil, python3-pytest, rsync. Fonts (Overpass, Overpass Mono, Doto) are bundled in
