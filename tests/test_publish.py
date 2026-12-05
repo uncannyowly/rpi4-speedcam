@@ -241,7 +241,8 @@ def test_damaged_log_is_reported(data, tmp_path):
 def test_crops_carry_the_corner_stamp_version_and_unit(data):
 	site = build_site(data, cfg(), TODAY)
 	names = [p.name for p in (site / "img").glob("*.jpg")]
-	assert names and all(n.endswith("-s1-mph-k1.0000.jpg") for n in names)
+	from speedcam.stamp import STAMP_VERSION
+	assert names and all(n.endswith(f"-{STAMP_VERSION}-mph-k1.0000.jpg") for n in names)
 
 
 def test_crop_name_changes_with_the_correction():
