@@ -13,17 +13,18 @@ from functools import cache
 from datetime import date, datetime
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageStat
 
 from .config import DIRECTIONS, CalCheck
 from .correction import drives, factors
 from .geometry import FT_TO_M, Calibration
-from .report import Bucket, Pass, Report
+from .report import WORST_N, Bucket, Pass, Report
 from .rules import creepersville_line, display_speed, limit, over_by, speederland_line, under_line
 from .weather import WEATHER_LABELS
 
 DISCLAIMER = "Measured by a home camera, not an official speed check."
 DIRECTIONS = {"L→R": "Left to right", "R→L": "Right to left"}
+DARK_MEAN = 20  # mean brightness (0 to 255) under which a picture is headlights on black
 
 
 @cache
@@ -150,6 +151,17 @@ def crop_box(bbox, size=(1280, 960), min_w=480, max_w=640, aspect=16 / 9, margin
 	return min(max(cx - w // 2, 0), W - w), min(max(cy - h // 2, 0), H - h), w, h
 
 
+def too_dark(snapshot: Path) -> bool:
+	"""The whole picture is too dark to see a car (night, late dusk, early dawn). A missing or
+	unreadable picture is not: its card says "No picture", as before."""
+	try:
+		with Image.open(snapshot) as im:
+			im.draft("L", (im.width // 8, im.height // 8))  # JPEG decodes small and fast
+			return ImageStat.Stat(im.convert("L")).mean[0] < DARK_MEAN
+	except (OSError, ValueError):
+		return False
+
+
 def write_crop(snapshot: Path, bbox, out: Path, width: int = 640, stamp: dict[str, str] | None = None) -> bool:
 	"""Crop around the car and, given stamp lines, draw them in the corners (see stamp.py)."""
 	try:
@@ -272,9 +284,9 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 
 	# fastest passes
 	out.append('<section><h2 class="sign-h">Fastest passes</h2>')
-	if not rep.worst:
+	if not rep.worst and not rep.worst_dark:
 		out.append('<p class="muted">No passes in this range yet.</p>')
-	else:
+	elif rep.worst:
 		cards = []
 		for p in rep.worst:
 			src = image_for(p)
@@ -288,6 +300,10 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 				+ (f'<span class="cond">{esc(cond)}</span>' if cond else "")
 				+ f'<span class="peak">peaked at {sp(p.max_mps)}</span></figcaption></figure>')
 		out.append('<div class="cards">' + "".join(cards) + "</div>")
+	if rep.worst_dark:
+		# a full list means every skipped pass was faster than the last card
+		kind = ("faster pass", "faster passes") if len(rep.worst) == WORST_N else ("pass", "passes")
+		out.append(f'<p class="muted">{_plural(rep.worst_dark, *kind)} left out: too dark to see.</p>')
 	out.append("</section>")
 
 	# how it's measured

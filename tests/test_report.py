@@ -56,7 +56,7 @@ def test_empty_report():
 	rep = build_report([], Settings(), date(2026, 11, 27), date(2026, 12, 3))
 	assert counts(rep.total) == (0, 0, 0)
 	assert rep.total.pct is None and rep.total.avg_mps is None
-	assert rep.under_pct is None and rep.top is None and rep.worst == []
+	assert rep.under_pct is None and rep.top is None and rep.worst == [] and rep.worst_dark == 0
 	assert len(rep.by_hour) == 24 and all(counts(b) == (0, 0, 0) for b in rep.by_hour)
 	assert len(rep.by_day) == 7
 
@@ -162,3 +162,20 @@ def test_creepersville_counts():
 	t = rep.total
 	assert (t.confident, t.creepers, t.speeders) == (5, 2, 1)
 	assert t.creeper_pct == 40.0 and t.pct == 20.0
+
+
+def test_dark_pictures_skip_fastest_passes():
+	rep = build_report(fixture(), Settings(), date(2026, 11, 30), date(2026, 12, 2), dark=lambda x: x.daypart == "night")
+	assert [round(x.mps / MPH, 1) for x in rep.worst] == [30, 25.6, 25.3, 24, 20]
+	assert rep.worst_dark == 1
+	assert rep.top.mps == pytest.approx(36 * MPH)  # TOP SPEED is a number, not a picture
+	assert counts(rep.total) == (7, 6, 2) and rep.by_daypart["night"].speeders == 1
+
+
+def test_dark_check_stops_once_the_list_is_full():
+	passes = [p(10, m, 20 + m) for m in range(10)]  # 20 to 29 mph
+	asked = []
+	rep = build_report(passes, Settings(), date(2026, 12, 1), date(2026, 12, 1),
+		dark=lambda x: asked.append(x) or x.mps > 28.5 * MPH)
+	assert [round(x.mps / MPH) for x in rep.worst] == [28, 27, 26, 25, 24, 23]
+	assert rep.worst_dark == 1 and len(asked) == 7  # the slower four are never looked at

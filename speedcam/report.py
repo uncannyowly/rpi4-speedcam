@@ -6,6 +6,7 @@ parking). Speed figures use confident passes only; vehicle counts include every 
 from __future__ import annotations
 
 import csv
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -152,10 +153,14 @@ class Report:
 	by_direction: dict[str, Bucket]
 	by_weather: dict[str, Bucket]
 	by_day: list[tuple[date, Bucket]]
-	worst: list[Pass]
+	worst: list[Pass]  # the fastest confident passes with a picture you can see
+	worst_dark: int = 0  # passes skipped while filling worst because their picture is too dark
 
 
-def build_report(passes: list[Pass], settings: Settings, start: date, end: date) -> Report:
+def build_report(passes: list[Pass], settings: Settings, start: date, end: date,
+		dark: Callable[[Pass], bool] | None = None) -> Report:
+	"""dark(p): the pass's picture is too dark to see; such passes stay off `worst` (and still count
+	everywhere else). Only passes faster than the last card are asked about."""
 	s = settings
 	total, weekday, weekend = Bucket(), Bucket(), Bucket()
 	by_hour = [Bucket() for _ in range(24)]
@@ -181,11 +186,20 @@ def build_report(passes: list[Pass], settings: Settings, start: date, end: date)
 			excessive += is_excessive(p.mps, s)
 		else:
 			low += 1
-	worst = sorted(confident, key=lambda p: p.mps, reverse=True)[:WORST_N]
+	ranked = sorted(confident, key=lambda p: p.mps, reverse=True)
+	worst: list[Pass] = []
+	skipped = 0
+	for p in ranked:
+		if len(worst) == WORST_N:
+			break
+		if dark is not None and dark(p):
+			skipped += 1
+		else:
+			worst.append(p)
 	under = sum(is_under_line(p.mps, s) for p in confident)
 	return Report(start, end, s, total, left_out, low, excessive, 100 * under / len(confident) if confident else None,
-		worst[0] if worst else None, by_hour, by_daypart, weekday, weekend, by_direction, by_weather,
-		list(days.items()), worst)
+		ranked[0] if ranked else None, by_hour, by_daypart, weekday, weekend, by_direction, by_weather,
+		list(days.items()), worst, skipped)
 
 
 def resolve_range(preset: str | None, start: str | None, end: str | None, today: date) -> tuple[date, date]:

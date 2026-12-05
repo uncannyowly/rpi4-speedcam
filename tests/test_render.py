@@ -8,7 +8,7 @@ from PIL import Image
 
 from speedcam.config import CalCheck, Settings
 from speedcam.geometry import Calibration
-from speedcam.render import crop_box, render_report, svg_days, svg_hours, write_crop
+from speedcam.render import crop_box, render_report, svg_days, svg_hours, too_dark, write_crop
 from speedcam.report import build_report
 from tests.test_report import fixture, p
 
@@ -153,3 +153,36 @@ def test_stylesheet_link_carries_its_fingerprint():
 	import hashlib
 	css = (Path(__file__).parent.parent / "speedcam" / "static" / "report.css").read_bytes()
 	assert f'href="style.css?v={hashlib.sha1(css).hexdigest()[:10]}"' in html()
+
+
+def test_too_dark(tmp_path):
+	night = np.full((960, 1280, 3), 2, np.uint8)
+	night[500:520, 600:630] = 255  # a pair of headlights
+	night[500:520, 700:730] = 255
+	Image.fromarray(night).save(tmp_path / "night.jpg", "JPEG")
+	Image.fromarray(np.full((960, 1280, 3), 25, np.uint8)).save(tmp_path / "dusk.jpg", "JPEG")
+	Image.fromarray(np.full((960, 1280, 3), 90, np.uint8)).save(tmp_path / "day.jpg", "JPEG")
+	assert too_dark(tmp_path / "night.jpg")
+	assert not too_dark(tmp_path / "dusk.jpg")  # dim, but a car shows
+	assert not too_dark(tmp_path / "day.jpg")
+	assert not too_dark(tmp_path / "gone.jpg")  # missing: the card says "No picture", as before
+
+
+def _fastest(h):
+	return h.split(">Fastest passes<", 1)[1].split("</section>", 1)[0]
+
+
+def test_fastest_passes_note():
+	night = lambda x: x.daypart == "night"
+	assert "too dark" not in html()
+	# the fixture has 6 confident passes; without the dark one the list is short, so no "faster"
+	short = _fastest(html(build_report(fixture(), Settings(), date(2026, 11, 30), date(2026, 12, 2), dark=night)))
+	assert "1 pass left out: too dark to see." in short and "faster" not in short
+	full = [p(10, m, 20 + m) for m in range(8)] + [p(23, 0, 36, part="night"), p(23, 5, 37, part="night")]
+	h = html(build_report(full, Settings(), date(2026, 12, 1), date(2026, 12, 1), dark=night))
+	assert "2 faster passes left out: too dark to see." in _fastest(h)
+	assert '<span class="plate">37</span>' in h.split(">Fastest passes<", 1)[0]  # TOP SPEED is still the fastest
+	one = build_report([p(23, 0, 36, part="night")], Settings(), date(2026, 12, 1), date(2026, 12, 1), dark=night)
+	dark_only = _fastest(html(one))
+	assert "No passes in this range yet." not in dark_only and "1 pass left out: too dark to see." in dark_only
+	assert "<figure" not in dark_only
