@@ -96,16 +96,16 @@ when the supply can't keep up, and then it slows itself to 600 MHz to protect it
 ## How it works
 
 ```mermaid
-flowchart LR
-    cam["Camera Module v2<br/>1280x960 picture<br/>+ 320x240 copy"] --> motion["Motion detection<br/>OpenCV MOG2<br/>on the small copy"]
+flowchart TD
+    cam["Camera Module v2<br/>full 1280x960 picture + 320x240 copy"] --> motion["Motion detection<br/>OpenCV MOG2 on the small copy"]
     motion --> track["Tracker<br/>follows each car"]
-    track --> speed["Speed<br/>position along P1 to P2<br/>against frame times"]
-    speed --> log[("detections.csv<br/>+ clean snapshots")]
-    ha["Home Assistant<br/>weather"] --> log
-    log --> web["Live page, Gallery, Report<br/>Flask on port 8080"]
-    log --> pub["Report builder<br/>own low-priority process"]
-    pub --> site["Static site<br/>+ weekly image"]
-    site -->|"rsync, write-only key"| server["Locked-down<br/>web server"]
+    track --> speed["Speed<br/>position along P1 to P2 against frame times"]
+    speed --> log[("detections.csv + clean snapshots")]
+    ha["Home Assistant weather"] --> log
+    log --> web["Live page, Gallery and Report<br/>Flask on port 8080"]
+    log --> pub["Report builder<br/>its own low-priority process"]
+    pub --> site["Static site + weekly image"]
+    site -->|"rsync, write-only key"| server["Locked-down web server"]
 ```
 
 The camera hands over every frame twice: the full 1280x960 picture, kept for snapshots, and a
