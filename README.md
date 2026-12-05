@@ -49,8 +49,11 @@ The **Report** button opens the report for the last 7 days (or 30 days, this mon
 last month, or any dates): vehicles, the share of **Speeders** and **Creepers**,
 the share of drivers under 30 mph (the limit plus 5), the top speed, Speeders by hour of day, by
 dawn / day / dusk / night, weekdays vs weekends, by direction and by weather, day by day,
-and the 6 fastest passes with a cropped picture of the car. **Print / Save as PDF** gives
-a clean black-on-white copy.
+and the 6 fastest passes with a cropped picture of the car. Passes whose picture is too
+dark to see (night, late dusk, early dawn: just headlights on black) are left off those
+cards, with a line saying how many; they still count in every number, and the top speed
+is still the fastest pass of all. The weekly image says "Too dark to see" in place of such
+a picture. **Print / Save as PDF** gives a clean black-on-white copy.
 
 The report sorts drivers by their speed as shown (rounded to a whole number): drivers
 faster than the posted limit plus a 3 mph buffer (28) are Speeders, drivers at 10 mph or

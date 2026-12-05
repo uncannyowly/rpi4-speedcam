@@ -42,3 +42,12 @@ def test_weekly_led_numbers_are_legible(tmp_path, monkeypatch):
 	render_weekly(rep, title="Golden Eagle Speed Cam", label="2026-W49", crop=None, out=tmp_path / "w.png")
 	assert "Doto.ttf" not in fonts and "OverpassMono.ttf" in fonts
 	assert "UNDER 30 MPH" in labels and "85% DROVE AT OR UNDER" not in labels
+
+
+def test_render_weekly_too_dark(tmp_path):
+	rep = build_report(fixture(), Settings(), date(2026, 11, 30), date(2026, 12, 6))
+	plain, dark = tmp_path / "plain.png", tmp_path / "dark.png"
+	render_weekly(rep, title="Golden Eagle Speed Cam", label="2026-W49", crop=None, out=plain)
+	render_weekly(rep, title="Golden Eagle Speed Cam", label="2026-W49", crop=None, out=dark, dark=True)
+	assert Image.open(dark).size == (1200, 675)
+	assert dark.read_bytes() != plain.read_bytes()  # "Too dark to see", not "No picture"

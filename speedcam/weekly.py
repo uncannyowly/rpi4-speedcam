@@ -63,7 +63,9 @@ def _tile(d: ImageDraw.ImageDraw, box, label: str, f_label, led: bool) -> None:
 		d.text((x0 + 18, y0 + 16), label, font=f_label, fill=MUTED)
 
 
-def render_weekly(rep: Report, *, title: str, label: str, crop: Path | None, out: Path, fonts: Path = FONTS) -> None:
+def render_weekly(rep: Report, *, title: str, label: str, crop: Path | None, out: Path, fonts: Path = FONTS,
+		dark: bool = False) -> None:
+	"""dark: the fastest pass's picture is too dark to see, so the picture box says so."""
 	s = rep.settings
 	unit, lim = s.unit, limit(s)
 	sp = lambda mps: "--" if mps is None else str(display_speed(mps, unit))
@@ -144,7 +146,8 @@ def render_weekly(rep: Report, *, title: str, label: str, crop: Path | None, out
 		d.rectangle((pic_box[0], pic_box[3], pic_box[2], pic_box[3] + 4), fill=YELLOW)
 	else:
 		d.rectangle(pic_box, fill=(27, 29, 32))
-		d.text(((pic_box[0] + pic_box[2]) / 2, (pic_box[1] + pic_box[3]) / 2), "No picture", font=f_body, fill=MUTED, anchor="mm")
+		d.text(((pic_box[0] + pic_box[2]) / 2, (pic_box[1] + pic_box[3]) / 2), "Too dark to see" if dark else "No picture", font=f_body, fill=MUTED,
+			anchor="mm")
 	if rep.top is not None:
 		p = rep.top
 		d.rounded_rectangle((668, 522, 760, 572), 6, fill=(255, 255, 255), outline=(17, 17, 17), width=3)

@@ -4,7 +4,9 @@ import subprocess
 from datetime import date, datetime
 from pathlib import Path
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from speedcam.config import Config, Settings, save_config
 from speedcam.geometry import Calibration
@@ -266,3 +268,41 @@ def test_weekly_images_follow_the_correction(data):
 	assert all(a != b for a, b in zip(after, before))
 	build_site(data, cfg(), TODAY)  # the check switched off again: back to the raw readings
 	assert [p.read_bytes() for p in images] == before
+
+
+def _snapshot_at(data, t):
+	import csv
+	with open(data / "detections.csv", newline="") as f:
+		return next(r["snapshot"] for r in csv.DictReader(f) if r["time"].startswith(t))
+
+
+def _night(path):
+	frame = np.full((960, 1280, 3), 2, np.uint8)
+	frame[540:560, 600:640] = 255  # headlights
+	Image.fromarray(frame).save(path, "JPEG")
+
+
+def test_dark_pictures_stay_off_fastest_passes(data, tmp_path, monkeypatch):
+	import speedcam.publish as pub
+	snap = _snapshot_at(data, "2026-12-08T10:00")  # the 40 mph pass, the week's fastest
+	_night(data / snap)
+	asked = []
+	real = pub.too_dark
+	monkeypatch.setattr(pub, "too_dark", lambda path: asked.append(path) or real(path))
+	site = build_site(data, cfg(), TODAY)
+	assert len(asked) == len(set(asked))  # each picture is looked at once per build
+	assert not [p for p in (site / "img").glob("*.jpg") if Path(snap).stem in p.name]
+	for page in ((site / "index.html").read_text(), render_page(data, config_file(tmp_path), date(2026, 12, 3), TODAY)):
+		top, fastest = page.split(">Fastest passes<", 1)
+		assert '<span class="plate">40</span>' in top  # TOP SPEED still counts it
+		assert "1 pass left out: too dark to see." in fastest
+		assert '<span class="plate">40</span>' not in fastest.split("</section>", 1)[0]
+
+
+def test_dark_top_pass_in_the_weekly_image(data, monkeypatch):
+	_night(data / _snapshot_at(data, "2026-12-01T08:00"))  # the 36 mph pass, 2026-W49's fastest
+	drawn = []
+	monkeypatch.setattr("speedcam.publish.render_weekly", lambda rep, **kw: drawn.append((rep.top, kw)))
+	build_site(data, cfg(), TODAY)
+	top, kw = drawn[-1]
+	assert round(top.mps / MPH) == 36 and kw["dark"] is True and kw["crop"] is None

@@ -14,12 +14,13 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from .config import Config, load_config
 from .correction import factors
-from .render import render_report, write_crop
+from .render import render_report, too_dark, write_crop
 from .report import Pass, build_report, read_passes
 from .stamp import STAMP_VERSION, stamp_lines
 from .store import prune_snapshots
@@ -90,6 +91,19 @@ class _Crops:
 		return lambda p: (prefix + "img/" + path.name) if (path := self.path(p)) is not None else None
 
 
+def _dark_check(data_dir: Path) -> Callable[[Pass], bool]:
+	"""Whether a pass's picture is too dark to see; each picture is looked at once per build."""
+	seen: dict[str, bool] = {}
+
+	def dark(p: Pass) -> bool:
+		if not p.snapshot:
+			return False
+		if p.snapshot not in seen:
+			seen[p.snapshot] = too_dark(data_dir / p.snapshot)
+		return seen[p.snapshot]
+	return dark
+
+
 def _write(path: Path, text: str) -> None:
 	path.parent.mkdir(parents=True, exist_ok=True)
 	tmp = path.with_name(path.name + ".tmp")
@@ -122,11 +136,12 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 		raise SiteError(f"The detection log has {len(passes)} passes, fewer than the {before} at the last build, so the "
 			f"site was left as it was. If that's expected (a restored log), delete data/{STATE}.")
 	crops = _Crops(data_dir, site, s.unit)
+	dark = _dark_check(data_dir)
 	generated = datetime.now()
 	months = sorted({(p.time.year, p.time.month) for p in passes}, reverse=True)
 
 	def page(path: Path, start: date, end: date, prefix: str) -> None:
-		rep = build_report(_in(passes, start, end), s, start, end)
+		rep = build_report(_in(passes, start, end), s, start, end, dark)
 		nav = [("Last 7 days", prefix + "index.html"), ("Last 30 days", prefix + "30-days.html")]
 		archive = [(f"{date(y, m, 1):%B %Y}", f"{prefix}month/{y}-{m:02d}.html") for y, m in months]
 		_write(path, render_report(rep, title=s.site_title, calibration=cfg.calibration, cal_checks=cfg.cal_checks,
@@ -161,8 +176,10 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 		last = first + timedelta(days=6)
 		week = _in(passes, first, last)
 		if week:
-			rep = build_report(week, s, first, last)
-			render_weekly(rep, title=s.site_title, label=name, crop=crops.path(rep.top) if rep.top else None,
+			rep = build_report(week, s, first, last, dark)
+			top_dark = rep.top is not None and dark(rep.top)
+			render_weekly(rep, title=s.site_title, label=name,
+				crop=crops.path(rep.top) if rep.top and not top_dark else None, dark=top_dark,
 				out=site / "week" / f"{name}.png")
 	if todo or redraw:
 		drawn_with.parent.mkdir(parents=True, exist_ok=True)
@@ -264,7 +281,7 @@ def render_page(data_dir: Path, config_path: Path, start: date, end: date) -> st
 	ensure_assets(site)
 	passes = read_passes(data_dir / "detections.csv", datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min),
 		factors=factors(cfg.cal_checks))
-	rep = build_report(passes, cfg.settings, start, end)
+	rep = build_report(passes, cfg.settings, start, end, _dark_check(data_dir))
 	crops = _Crops(data_dir, site, cfg.settings.unit)
 	return render_report(rep, title=cfg.settings.site_title, calibration=cfg.calibration, cal_checks=cfg.cal_checks,
 		image_for=crops.url("/site/"), generated=datetime.now(), assets="/site/", public=False,
