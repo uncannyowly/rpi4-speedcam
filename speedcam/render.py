@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import html
 import math
+from calendar import monthrange
 from collections.abc import Callable, Sequence
 from functools import cache
 from datetime import date, datetime
@@ -18,13 +19,15 @@ from PIL import Image, ImageStat
 from .config import DIRECTIONS, CalCheck
 from .correction import drives, factors
 from .geometry import FT_TO_M, Calibration
-from .report import WORST_N, Bucket, Pass, Report
+from .report import WORST_N, Bucket, CalendarMonth, DayFigures, Pass, Report
 from .rules import creepersville_line, display_speed, limit, over_by, speederland_line, under_line
 from .weather import WEATHER_LABELS
 
 DISCLAIMER = "Measured by a home camera, not an official speed check."
 DIRECTIONS = {"L→R": "Left to right", "R→L": "Right to left"}
 DARK_MEAN = 20  # mean brightness (0 to 255) under which a picture is headlights on black
+BAD_DAY_PCT = 50  # a calendar day is tinted when over this share of its confident readings were Speeders
+BAD_DAY_MIN = 20  # and it had at least this many, so a quiet day isn't tinted on 2 of 3 cars
 
 
 @cache
@@ -84,8 +87,12 @@ def _range(a: date, b: date) -> str:
 	return f"{_day(a)} to {_day(b)}"
 
 
+def _clock(t: datetime) -> str:
+	return f"{t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
+
+
 def _when(t: datetime) -> str:
-	return f"{t:%a} {t:%b} {t.day}, {t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
+	return f"{t:%a} {t:%b} {t.day}, {_clock(t)}"
 
 
 def _hour(h: int) -> str:
@@ -192,9 +199,74 @@ def _table(rows: list[tuple[str, Bucket]], sp: Callable[[float | None], str], un
 		f"<tbody>{body}</tbody></table>")
 
 
+def _weekday(d: date) -> str:
+	return f"{d:%a}, {d:%b} {d.day}"
+
+
+def _day_summary(b: Bucket) -> str:
+	return _plural(b.vehicles, "vehicle", "vehicles") + (f", {_pct(b.pct)} Speeders" if b.pct is not None else "")
+
+
+def _bad_day(b: Bucket) -> bool:
+	return b.pct is not None and b.pct > BAD_DAY_PCT and b.confident >= BAD_DAY_MIN
+
+
+def _day_card(f: DayFigures, sp: Callable[[float | None], str], unit: str, image_for: Callable[[Pass], str | None]) -> str:
+	"""A day's popup card: the browser opens and closes it (popover), so the page needs no script."""
+	key, u = f"day-{f.day.isoformat()}", esc(unit)
+	out = [f'<div class="cal-pop" id="{key}" popover><h3>{esc(_weekday(f.day))}</h3>']
+	if f.top_dark:
+		out.append(f'<p class="cal-dark">The fastest, {sp(f.top.mps)} {u} at {_clock(f.top.time)}, was too dark to see.</p>')
+	if f.photo is not None:
+		src, at = image_for(f.photo), f"{sp(f.photo.mps)} {u} at {_clock(f.photo.time)}"
+		out.append('<figure class="cal-photo">' + (
+			f'<img src="{esc(src)}" alt="Car at {sp(f.photo.mps)} {u}" loading="lazy"><figcaption>Pictured: {at}</figcaption>' if src
+			else f'<div class="nopic">No picture</div><figcaption>{at}</figcaption>') + "</figure>")
+
+	def stat(label: str, mps: float | None, t: datetime | None = None) -> str:
+		return (f'<div><dt>{label}</dt><dd><b class="cal-num">{sp(mps)}</b>' + (f" {u}" if mps is not None else "")
+			+ (f"<span>at {_clock(t)}</span>" if t is not None else "") + "</dd></div>")
+	top, low = f.top, f.slowest
+	out.append('<dl class="cal-stats">' + stat("AVERAGE", f.bucket.avg_mps)
+		+ stat("TOP", top and top.mps, top and top.time) + stat("SLOWEST", low and low.mps, low and low.time) + "</dl>")
+	out.append(f'<p class="cal-sum">{esc(_day_summary(f.bucket))}</p>'
+		f'<button type="button" class="cal-close" popovertarget="{key}" popovertargetaction="hide">Close</button></div>')
+	return "".join(out)
+
+
+def _calendar(cal: CalendarMonth, sp: Callable[[float | None], str], unit: str, image_for: Callable[[Pass], str | None]) -> str:
+	"""The month beside the headline numbers: a day with passes, up to the page's last day, opens its card."""
+	m = cal.month
+
+	def nav(href: str | None, sign: str, label: str) -> str:
+		return (f'<a class="cal-nav" href="{esc(href)}" aria-label="{label}">{sign}</a>' if href
+			else f'<span class="cal-nav off" aria-hidden="true">{sign}</span>')
+	cells = [f'<span class="cal-dow" aria-hidden="true">{c}</span>' for c in "SMTWTFS"]
+	cells += ['<span class="cal-pad"></span>'] * ((m.weekday() + 1) % 7)  # weeks start on Sunday
+	cards = []
+	for n in range(1, monthrange(m.year, m.month)[1] + 1):
+		d = m.replace(day=n)
+		f = cal.days.get(d)
+		if f is None or d > cal.last:
+			cells.append(f'<span class="cal-day">{n}</span>')
+			continue
+		bad = " bad" if _bad_day(f.bucket) else ""
+		cells.append(f'<button type="button" class="cal-day{bad}" popovertarget="day-{d.isoformat()}" '
+			f'aria-label="{esc(_weekday(d) + ": " + _day_summary(f.bucket))}">{n}</button>')
+		cards.append(_day_card(f, sp, unit, image_for))
+	return ('<aside class="cal" aria-label="Calendar">'
+		f'<div class="cal-head">{nav(cal.prev_href, "‹", "Earlier month")}<b class="cal-month">{m:%B %Y}</b>'
+		f'{nav(cal.next_href, "›", "Later month")}</div>'
+		f'<div class="cal-grid">{"".join(cells)}</div>'
+		f'<p class="cal-key"><span><i class="cal-swatch"></i>over {BAD_DAY_PCT}% Speeders</span>'
+		+ ("<span>Pick a day to see its numbers.</span>" if cards else "") + "</p>"
+		+ "".join(cards) + "</aside>")
+
+
 def render_report(rep: Report, *, title: str, calibration: Calibration | None, cal_checks: tuple[CalCheck, ...],
 		image_for: Callable[[Pass], str | None], generated: datetime, assets: str, public: bool,
-		nav: Sequence[tuple[str, str]] = (), archive: Sequence[tuple[str, str]] = (), toolbar_html: str = "") -> str:
+		nav: Sequence[tuple[str, str]] = (), archive: Sequence[tuple[str, str]] = (), toolbar_html: str = "",
+		calendar: CalendarMonth | None = None) -> str:
 	if public and toolbar_html:
 		raise ValueError("the public page has no toolbar")
 	s = rep.settings
@@ -225,7 +297,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 	out.append('<main class="r-main">')
 
 	# headline
-	out.append('<section class="r-headline">')
+	out.append(f'<section class="r-headline{" with-cal" if calendar is not None else ""}"><div class="r-numbers">')
 	if t.vehicles == 0:
 		out.append('<p class="summary">No passes in this range yet.</p>')
 	else:
@@ -257,6 +329,9 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 		notes.append(f"{_plural(rep.low_confidence, 'low-confidence pass', 'low-confidence passes')} left out of the speed figures")
 	if notes:
 		out.append('<ul class="notes">' + "".join(f"<li>{esc(n)}</li>" for n in notes) + "</ul>")
+	out.append("</div>")
+	if calendar is not None:
+		out.append(_calendar(calendar, sp, unit, image_for))
 	out.append("</section>")
 
 	# when

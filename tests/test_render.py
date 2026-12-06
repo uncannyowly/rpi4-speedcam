@@ -9,7 +9,7 @@ from PIL import Image
 from speedcam.config import CalCheck, Settings
 from speedcam.geometry import Calibration
 from speedcam.render import crop_box, render_report, svg_days, svg_hours, too_dark, write_crop
-from speedcam.report import build_report
+from speedcam.report import CalendarMonth, build_report, day_figures
 from tests.test_report import fixture, p
 
 CAL = Calibration.from_input((100, 480), (1100, 480), 20, "ft")
@@ -193,3 +193,84 @@ def test_fastest_passes_note():
 	dark_only = _fastest(html(one))
 	assert "No passes in this range yet." not in dark_only and "1 pass left out: too dark to see." in dark_only
 	assert "<figure" not in dark_only
+
+
+def cal(days, last=date(2026, 12, 1), **kw):
+	return CalendarMonth(date(2026, 12, 1), days, last, **kw)
+
+
+def figs(passes, last=date(2026, 12, 1), dark=None):
+	return day_figures(passes, Settings(), date(2026, 12, 1), last, dark)
+
+
+def _cal(h):
+	return h.split('<aside class="cal"', 1)[1].split("</aside>", 1)[0]
+
+
+def _card(h, day):
+	"""One day's card, up to its Close button."""
+	return h.split(f'id="day-{day}"', 1)[1].split('popovertargetaction="hide"', 1)[0]
+
+
+def test_calendar_grid():
+	h = html(calendar=cal(figs(fixture() + [p(9, 0, 33, day=2)], last=date(2026, 12, 2))))
+	c = _cal(h)
+	assert "December 2026" in c and c.count('class="cal-dow"') == 7 and c.count('class="cal-pad"') == 2  # Dec 1 2026 is a Tuesday
+	assert c.count('class="cal-day') == 31
+	assert 'popovertarget="day-2026-12-01"' in c and 'id="day-2026-12-01"' in c
+	assert 'popovertarget="day-2026-12-02"' not in c and 'id="day-2026-12-02"' not in c  # after the page's last day: plain
+	assert 'aria-label="Tue, Dec 1: 7 vehicles, 33% Speeders"' in c
+	assert "style=" not in h and "<script" not in h.lower()
+	assert '<section class="r-headline with-cal">' in h and h.index('<aside class="cal"') < h.index(">When<")
+	assert '<section class="r-headline">' in html()
+
+
+def test_calendar_card():
+	h = html(calendar=cal(figs(fixture())))
+	card = _card(h, "2026-12-01")
+	for s in ("Tue, Dec 1", ">27<", ">36<", "at 11:00 PM", ">20<", "at 8:10 AM", "7 vehicles, 33% Speeders",
+			'src="img/230000_000000_1.jpg"', 'loading="lazy"', "Pictured: 36 mph at 11:00 PM"):
+		assert s in card, s
+	assert "too dark" not in card
+	assert 'popovertargetaction="hide"' in h.split('id="day-2026-12-01"', 1)[1]
+
+
+def test_calendar_card_when_the_top_was_too_dark():
+	night = {"snaps/2026-12-01/230000_000000_1.jpg"}
+	card = _card(html(calendar=cal(figs(fixture(), dark=lambda q: q.snapshot in night))), "2026-12-01")
+	assert "The fastest, 36 mph at 11:00 PM, was too dark to see." in card
+	assert "Pictured: 30 mph at 5:20 PM" in card and 'src="img/172000_000000_1.jpg"' in card
+	night.add("snaps/2026-12-01/172000_000000_1.jpg")  # no other Speeder can be seen
+	card = _card(html(calendar=cal(figs(fixture(), dark=lambda q: q.snapshot in night))), "2026-12-01")
+	assert "The fastest, 36 mph at 11:00 PM, was too dark to see." in card and "<img" not in card and "No picture" not in card
+
+
+def test_calendar_card_without_a_picture():
+	card = _card(html(calendar=cal(figs(fixture())), image_for=lambda q: None), "2026-12-01")
+	assert "No picture" in card and "<img" not in card and "Pictured" not in card
+
+
+def test_calendar_tint():
+	def day(n, speeders):
+		return [p(8, i, 35 if i < speeders else 20) for i in range(n)]
+
+	def tinted(passes):
+		return 'class="cal-day bad"' in _cal(html(calendar=cal(figs(passes))))
+
+	assert tinted(day(20, 11)) and not tinted(day(20, 10)) and not tinted(day(19, 15))
+	assert not tinted(day(19, 15) + [p(9, 0, 35, confident=False)])  # 20 vehicles, but 19 confident readings
+	assert "over 50% Speeders" in _cal(html(calendar=cal({})))
+
+
+def test_calendar_card_without_confident_readings():
+	card = _card(html(calendar=cal(figs([p(12, 0, 40, confident=False)]))), "2026-12-01")
+	assert "1 vehicle<" in card and "Speeders" not in card and "<img" not in card and "too dark" not in card
+	assert card.count(">--<") == 3  # average, top, slowest
+
+
+def test_calendar_month_links():
+	c = _cal(html(calendar=cal({}, prev_href="month/2026-11.html")))
+	assert '<a class="cal-nav" href="month/2026-11.html"' in c and c.count('<a class="cal-nav"') == 1
+	c = _cal(html(calendar=cal({}, prev_href="a.html", next_href="b.html")))
+	assert '<a class="cal-nav" href="b.html"' in c and c.count('<a class="cal-nav"') == 2
+	assert 'class="cal"' not in html()  # no calendar unless asked
