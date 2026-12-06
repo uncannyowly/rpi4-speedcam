@@ -1,5 +1,6 @@
 import fcntl
 import json
+import re
 import subprocess
 from datetime import date, datetime
 from pathlib import Path
@@ -307,3 +308,55 @@ def test_dark_top_pass_in_the_weekly_image(data, monkeypatch):
 	build_site(data, cfg(), TODAY)
 	top, kw = drawn[-1]
 	assert round(top.mps / MPH) == 36 and kw["dark"] is True and kw["crop"] is None
+
+
+def _cal(page):
+	text = page if isinstance(page, str) else page.read_text()
+	return text.split('<aside class="cal"', 1)[1].split("</aside>", 1)[0]
+
+
+def _card(text, day):
+	"""One day's card, up to its Close button."""
+	return text.split(f'id="day-{day}"', 1)[1].split('popovertargetaction="hide"', 1)[0]
+
+
+def test_every_page_has_its_month_calendar(data):
+	site = build_site(data, cfg(), TODAY)
+	for name in ("index.html", "30-days.html"):
+		c = _cal(site / name)
+		assert "December 2026" in c and '<a class="cal-nav" href="month/2026-11.html"' in c and c.count('<a class="cal-nav"') == 1
+	nov, dec = _cal(site / "month" / "2026-11.html"), _cal(site / "month" / "2026-12.html")
+	assert "November 2026" in nov and '<a class="cal-nav" href="../month/2026-12.html"' in nov and nov.count('<a class="cal-nav"') == 1
+	assert '<a class="cal-nav" href="../month/2026-11.html"' in dec and dec.count('<a class="cal-nav"') == 1
+	assert 'popovertarget="day-2026-11-20"' in nov and 'popovertarget="day-2026-12-08"' in dec
+
+
+def test_calendar_days_stop_at_the_pages_last_day(data):
+	add(DetectionStore(data), datetime(2026, 12, 9, 7, 0), 33, 6)
+	site = build_site(data, cfg(), TODAY, date(2026, 12, 8))  # the nightly build: its pages end yesterday
+	for name in ("index.html", "month/2026-12.html"):
+		c = _cal(site / name)
+		assert 'popovertarget="day-2026-12-08"' in c and 'popovertarget="day-2026-12-09"' not in c, name
+
+
+def test_calendar_photos_are_on_the_site(data):
+	site = build_site(data, cfg(), TODAY)
+	dec = _cal(site / "month" / "2026-12.html")
+	src = re.search(r'<img src="\.\./(img/[^"]+)"', _card(dec, "2026-12-01")).group(1)
+	assert (site / src).is_file()
+	pruned = _card(dec, "2026-12-08")  # the day's fastest, 40 mph, lost its picture
+	assert "No picture" in pruned and "<img" not in pruned
+	assert "<img" not in _card(dec, "2026-12-02")  # 26 mph: no Speeder that day, so nobody is pictured
+
+
+def test_pi_report_page_has_the_calendar(data, tmp_path):
+	cfgp = config_file(tmp_path)
+	c = _cal(render_page(data, cfgp, date(2026, 12, 3), date(2026, 12, 8), today=TODAY))
+	assert "December 2026" in c and c.count('<a class="cal-nav"') == 1
+	assert '<a class="cal-nav" href="/report?start=2026-11-01&amp;end=2026-11-30"' in c
+	assert 'popovertarget="day-2026-12-01"' in c and 'popovertarget="day-2026-12-08"' in c  # the month, not just the range
+	assert 'src="/site/img/' in _card(c, "2026-12-01")
+	nov = _cal(render_page(data, cfgp, date(2026, 11, 1), date(2026, 11, 30), today=TODAY))
+	assert '<a class="cal-nav" href="/report?start=2026-12-01&amp;end=2026-12-09"' in nov
+	assert nov.count('<a class="cal-nav"') == 1  # the log starts in November
+	assert 'popovertarget="day-2026-11-20"' in nov

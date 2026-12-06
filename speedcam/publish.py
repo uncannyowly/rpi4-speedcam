@@ -8,6 +8,7 @@ every link relative, so it works under uncannyowly.com/speeders/ and at a domain
 from __future__ import annotations
 
 import argparse
+import csv
 import fcntl
 import json
 import os
@@ -21,7 +22,7 @@ from pathlib import Path
 from .config import Config, load_config
 from .correction import factors
 from .render import render_report, too_dark, write_crop
-from .report import Pass, build_report, read_passes
+from .report import CalendarMonth, Pass, build_report, day_figures, read_passes
 from .stamp import STAMP_VERSION, stamp_lines
 from .store import prune_snapshots
 from .weekly import last_full_week, render_weekly
@@ -115,6 +116,24 @@ def _in(passes: list[Pass], start: date, end: date) -> list[Pass]:
 	return [p for p in passes if start <= p.time.date() <= end]
 
 
+def _month_end(first: date) -> date:
+	return (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+
+def _first_day(csv_path: Path) -> date | None:
+	"""The log's first day (it only ever grows, oldest first), or None for an empty or missing log."""
+	try:
+		with open(csv_path, newline="", encoding="utf-8-sig", errors="replace") as f:
+			for row in csv.DictReader(f):
+				try:
+					return datetime.fromisoformat(row.get("time") or "").date()
+				except ValueError:
+					continue  # a damaged line
+	except (OSError, csv.Error):
+		pass
+	return None
+
+
 def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None = None) -> Path:
 	"""pages_end: last day on the 7- and 30-day pages (the nightly run uses yesterday, a whole
 	day; "now" uses today). The weekly image always follows `today`'s last full week."""
@@ -139,22 +158,30 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 	dark = _dark_check(data_dir)
 	generated = datetime.now()
 	months = sorted({(p.time.year, p.time.month) for p in passes}, reverse=True)
+	figures = day_figures(passes, s, date.min, pages_end, dark)  # the calendars' days, up to the pages' last day
 
-	def page(path: Path, start: date, end: date, prefix: str) -> None:
+	def calendar(month: date, prefix: str) -> CalendarMonth:
+		ym = (month.year, month.month)
+		earlier, later = [x for x in months if x < ym], [x for x in months if x > ym]
+		href = lambda x: f"{prefix}month/{x[0]}-{x[1]:02d}.html"
+		return CalendarMonth(month, figures, pages_end, href(max(earlier)) if earlier else None,
+			href(min(later)) if later else None)
+
+	def page(path: Path, start: date, end: date, prefix: str, month: date) -> None:
 		rep = build_report(_in(passes, start, end), s, start, end, dark)
 		nav = [("Last 7 days", prefix + "index.html"), ("Last 30 days", prefix + "30-days.html")]
 		archive = [(f"{date(y, m, 1):%B %Y}", f"{prefix}month/{y}-{m:02d}.html") for y, m in months]
 		_write(path, render_report(rep, title=s.site_title, calibration=cfg.calibration, cal_checks=cfg.cal_checks,
-			image_for=crops.url(prefix), generated=generated, assets=prefix, public=True, nav=nav, archive=archive))
+			image_for=crops.url(prefix), generated=generated, assets=prefix, public=True, nav=nav, archive=archive,
+			calendar=calendar(month, prefix)))
 
-	page(site / "index.html", pages_end - timedelta(days=6), pages_end, "")
-	page(site / "30-days.html", pages_end - timedelta(days=29), pages_end, "")
+	page(site / "index.html", pages_end - timedelta(days=6), pages_end, "", pages_end.replace(day=1))
+	page(site / "30-days.html", pages_end - timedelta(days=29), pages_end, "", pages_end.replace(day=1))
 	month_pages = set()
 	for y, m in months:
 		first = date(y, m, 1)
-		last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 		name = f"{y}-{m:02d}.html"
-		page(site / "month" / name, first, last, "../")
+		page(site / "month" / name, first, _month_end(first), "../", first)
 		month_pages.add(name)
 	for old in (site / "month").glob("*.html") if (site / "month").exists() else []:
 		if old.name not in month_pages:
@@ -273,19 +300,31 @@ def _toolbar(start: date, end: date, has_weekly: bool) -> str:
 		'</div><script src="/static/report-page.js"></script>')
 
 
-def render_page(data_dir: Path, config_path: Path, start: date, end: date) -> str:
-	"""The Pi's own report page for any range (with its toolbar); assets come from /site/."""
+def render_page(data_dir: Path, config_path: Path, start: date, end: date, today: date | None = None) -> str:
+	"""The Pi's own report page for any range (with its toolbar); assets come from /site/. Its
+	calendar shows the month of `end` up to `end`, and steps a month at a time from the log's
+	first month to the current one."""
 	data_dir = Path(data_dir)
 	cfg = load_config(config_path)
 	site = data_dir / SITE
 	ensure_assets(site)
-	passes = read_passes(data_dir / "detections.csv", datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min),
+	today = today or date.today()
+	month = end.replace(day=1)
+	log = data_dir / "detections.csv"
+	passes = read_passes(log, datetime.combine(min(start, month), time.min), datetime.combine(end + timedelta(days=1), time.min),
 		factors=factors(cfg.cal_checks))
-	rep = build_report(passes, cfg.settings, start, end, _dark_check(data_dir))
+	dark = _dark_check(data_dir)
+	rep = build_report(passes, cfg.settings, start, end, dark)  # it counts only the days from start to end
+	first = _first_day(log)
+	prev_m, next_m = (month - timedelta(days=1)).replace(day=1), (month + timedelta(days=31)).replace(day=1)
+	href = lambda m: f"/report?start={m.isoformat()}&end={min(_month_end(m), today).isoformat()}"
+	calendar = CalendarMonth(month, day_figures(passes, cfg.settings, month, end, dark), end,
+		href(prev_m) if first is not None and prev_m >= first.replace(day=1) else None,
+		href(next_m) if next_m <= today.replace(day=1) else None)
 	crops = _Crops(data_dir, site, cfg.settings.unit)
 	return render_report(rep, title=cfg.settings.site_title, calibration=cfg.calibration, cal_checks=cfg.cal_checks,
 		image_for=crops.url("/site/"), generated=datetime.now(), assets="/site/", public=False,
-		toolbar_html=_toolbar(start, end, (site / "week" / "latest.png").exists()))
+		toolbar_html=_toolbar(start, end, (site / "week" / "latest.png").exists()), calendar=calendar)
 
 
 def main(argv=None) -> int:
