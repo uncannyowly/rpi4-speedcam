@@ -230,9 +230,10 @@ def test_calendar_card():
 	h = html(calendar=cal(figs(fixture())))
 	card = _card(h, "2026-12-01")
 	for s in ("Tue, Dec 1", ">27<", ">36<", "at 11:00 PM", ">20<", "at 8:10 AM", "7 vehicles, 33% Speeders",
-			'src="img/230000_000000_1.jpg"', 'loading="lazy"', "Pictured: 36 mph at 11:00 PM"):
+			'src="img/230000_000000_1.jpg"', 'loading="lazy"'):
 		assert s in card, s
 	assert "too dark" not in card
+	assert "Pictured" not in card and card.count("11:00 PM") == 1  # the photo is TOP's pass: no caption saying it again
 	assert 'popovertargetaction="hide"' in h.split('id="day-2026-12-01"', 1)[1]
 
 
@@ -249,6 +250,7 @@ def test_calendar_card_when_the_top_was_too_dark():
 def test_calendar_card_without_a_picture():
 	card = _card(html(calendar=cal(figs(fixture())), image_for=lambda q: None), "2026-12-01")
 	assert "No picture" in card and "<img" not in card and "Pictured" not in card
+	assert card.count("11:00 PM") == 1  # only TOP's time
 
 
 def test_calendar_tint():

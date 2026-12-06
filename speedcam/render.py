@@ -218,10 +218,13 @@ def _day_card(f: DayFigures, sp: Callable[[float | None], str], unit: str, image
 	if f.top_dark:
 		out.append(f'<p class="cal-dark">The fastest, {sp(f.top.mps)} {u} at {_clock(f.top.time)}, was too dark to see.</p>')
 	if f.photo is not None:
-		src, at = image_for(f.photo), f"{sp(f.photo.mps)} {u} at {_clock(f.photo.time)}"
+		src = image_for(f.photo)
+		# a caption only when the pictured pass isn't TOP's (the very fastest was too dark): TOP already says it
+		cap = ("" if f.photo is f.top else
+			f"<figcaption>{'Pictured: ' if src else ''}{sp(f.photo.mps)} {u} at {_clock(f.photo.time)}</figcaption>")
 		out.append('<figure class="cal-photo">' + (
-			f'<img src="{esc(src)}" alt="Car at {sp(f.photo.mps)} {u}" loading="lazy"><figcaption>Pictured: {at}</figcaption>' if src
-			else f'<div class="nopic">No picture</div><figcaption>{at}</figcaption>') + "</figure>")
+			f'<img src="{esc(src)}" alt="Car at {sp(f.photo.mps)} {u}" loading="lazy">' if src
+			else '<div class="nopic">No picture</div>') + cap + "</figure>")
 
 	def stat(label: str, mps: float | None, t: datetime | None = None) -> str:
 		return (f'<div><dt>{label}</dt><dd><b class="cal-num">{sp(mps)}</b>' + (f" {u}" if mps is not None else "")
