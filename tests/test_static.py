@@ -75,7 +75,7 @@ def test_gallery_per_page_choices():
 
 def test_directions_are_eastbound_and_westbound():
 	from speedcam.config import DIRECTION_NAMES
-	assert DIRECTION_NAMES == {"L→R": "Eastbound", "R→L": "Westbound"}  # Seth: left to right is east
+	assert DIRECTION_NAMES == {"L→R": "Eastbound", "R→L": "Westbound"}  # left to right is east
 	cards = (STATIC / "cards.js").read_text()
 	index, gallery = (STATIC / "index.html").read_text(), (STATIC / "gallery.html").read_text()
 	for way, name in DIRECTION_NAMES.items():
