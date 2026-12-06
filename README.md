@@ -203,6 +203,15 @@ Passes whose picture is too dark to see are left off the Fastest passes cards, w
 how many. They still count in every number, and the top speed is still the fastest pass of all.
 The weekly image says "Too dark to see" in place of such a picture.
 
+**Calendar.** Beside the headline numbers sits the Daily Avgs calendar: the month of the page's last day,
+or a month page's own month, with arrows to the months before and after. Pick a day to open its
+card: the average, top and slowest speeds with the time of each, how many vehicles passed and the
+share of Speeders, and a picture of the day's fastest Speeder whose picture can be seen (a line
+says so when the very fastest was too dark). A day without a Speeder shows no picture. Days with
+over 50% Speeders, out of at least 20 confident readings, are tinted yellow. The cards are the
+browser's own popups (Chrome 114, Safari 17, Firefox 125 or newer), so the public pages still have
+no scripts; an older browser shows the calendar and its tint without the cards.
+
 **Publishing.** The Pi builds the pages as plain files: the last 7 days, the last 30 days and every
 month, with a weekly summary picture (`week/latest.png`) made each Monday for the week before. The
 public pages have no scripts, aren't indexed by search engines, and only show cropped pictures of
