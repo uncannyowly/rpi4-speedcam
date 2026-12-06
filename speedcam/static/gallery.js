@@ -1,7 +1,7 @@
 "use strict";
 // The Gallery page: every pass that still has its picture, as the live page's cards.
 
-const gal = { page: 1 };
+const gal = { page: 1, asked: 0 }; // asked numbers each request, so only the newest one's reply is shown
 
 function hourName(h) {
 	if (h === 0 || h === 24) return "12 AM";
@@ -25,6 +25,7 @@ async function loadGalleryDays() {
 }
 
 async function loadGallery() {
+	const mine = ++gal.asked;
 	const day = $("gal-day").value;
 	if (!day) {
 		$("gal-list").replaceChildren();
@@ -38,6 +39,7 @@ async function loadGallery() {
 		const r = await fetch("/api/gallery?" + q);
 		if (!r.ok) throw new Error(r.status);
 		const data = await r.json();
+		if (mine !== gal.asked) return; // the filters changed while this was on its way
 		gal.page = data.page;
 		$("gal-list").replaceChildren(...data.rows.map((row) => detItem(row, false, "/thumb/" + row.snapshot)));
 		$("gal-empty").hidden = data.total > 0;
@@ -45,7 +47,7 @@ async function loadGallery() {
 		$("gal-prev").disabled = data.page <= 1;
 		$("gal-next").disabled = data.page >= data.pages;
 	} catch (err) {
-		$("gal-count").textContent = "Could not load the gallery.";
+		if (mine === gal.asked) $("gal-count").textContent = "Could not load the gallery.";
 	}
 }
 
