@@ -53,7 +53,14 @@ def test_post_config_not_json(client):
 
 def test_detections_endpoint(client, rt):
 	rows = [rt.store.add(det(second=s, track_id=s), "mph") for s in range(3)]
-	assert client.get("/api/detections?n=2").get_json() == rows[::-1][:2]
+	assert client.get("/api/detections?n=2").get_json() == [{**r, "confident": True} for r in rows[::-1][:2]]
+
+
+def test_detections_endpoint_can_leave_out_low_confidence(client, rt):
+	rows = [rt.store.add(det(second=s, track_id=s, low=s == 1), "mph") for s in range(3)]
+	kept = client.get("/api/detections?n=10&confident=1").get_json()
+	assert [r["time"] for r in kept] == [rows[2]["time"], rows[0]["time"]]
+	assert len(client.get("/api/detections?n=10").get_json()) == 3
 
 
 def test_snapshot_served(client, rt):

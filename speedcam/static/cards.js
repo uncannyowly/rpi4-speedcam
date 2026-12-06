@@ -81,7 +81,7 @@ function detItem(row, isNew, src) { // src: a smaller picture (the gallery's pre
 		range.title = "Slowest and fastest half second of the pass; the big number is the average";
 		info.append(range);
 	}
-	if (row.confidence === "low") info.append(el("span", "tag", "low confidence"));
+	if (row.confident === false) info.append(el("span", "tag", "low confidence")); // the report's rule, from the server
 	if (remind) info.append(remind);
 	li.append(a, info);
 	return li;

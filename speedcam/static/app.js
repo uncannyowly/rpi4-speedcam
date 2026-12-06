@@ -255,9 +255,7 @@ function checkItem(c, i) {
 async function checksChanged() {
 	fillCalCheck();
 	try { // the recent passes are shown with the new correction
-		const rows = await (await fetch(`/api/detections?n=${RECENT_N}`)).json();
-		emptyList();
-		rows.reverse().forEach((r) => addDetection(r, false));
+		await reloadRecent();
 	} catch (err) { /* the list catches up with the next pass */ }
 }
 
@@ -394,6 +392,31 @@ function ledShowPass(row) {
 
 // ---------- recent passes ----------
 let rowsShown = [];
+const hideLow = $("dets-hide-low"); // "Hide low confidence": passes whose speed doesn't count stay off the list
+hideLow.checked = stored("hideLowConfidence") === "1";
+
+function stored(key, value) { // localStorage, which a locked-down browser may refuse
+	try {
+		if (value === undefined) return localStorage.getItem(key);
+		localStorage.setItem(key, value);
+	} catch (err) { /* then the toggle just isn't remembered */ }
+	return null;
+}
+
+async function reloadRecent() {
+	const rows = await (await fetch(`/api/detections?n=${RECENT_N}${hideLow.checked ? "&confident=1" : ""}`)).json();
+	emptyList();
+	rows.reverse().forEach((r) => addDetection(r, false));
+}
+
+hideLow.onchange = async () => {
+	stored("hideLowConfidence", hideLow.checked ? "1" : "0");
+	try {
+		await reloadRecent();
+	} catch (err) {
+		showMsg("Could not reload the list. Check that the camera is running.", true);
+	}
+};
 
 function addDetection(row, isNew) {
 	rowsShown.unshift(row);
@@ -408,6 +431,7 @@ function addDetection(row, isNew) {
 function emptyList() {
 	rowsShown = [];
 	$("dets").replaceChildren();
+	$("dets-empty").textContent = hideLow.checked ? "No confident passes yet." : "Nothing yet.";
 	$("dets-empty").hidden = false;
 	$("btn-clear-dets").hidden = true;
 }
@@ -584,7 +608,7 @@ function connect() {
 	es.addEventListener("status", (e) => renderStatus(JSON.parse(e.data)));
 	es.addEventListener("detection", (e) => {
 		const row = JSON.parse(e.data);
-		addDetection(row, true);
+		if (!(hideLow.checked && row.confident === false)) addDetection(row, true);
 		ledShowPass(row);
 	});
 	es.addEventListener("cleared", emptyList); // cleared from this or another open page
@@ -598,8 +622,7 @@ new ResizeObserver(resizeCanvas).observe(canvas);
 (async function init() {
 	try {
 		cfg = await (await fetch("/api/config")).json();
-		const rows = await (await fetch(`/api/detections?n=${RECENT_N}`)).json();
-		rows.reverse().forEach((r) => addDetection(r, false));
+		await reloadRecent();
 		setSummary(await (await fetch("/api/summary")).json(), false);
 	} catch (err) {
 		showMsg("Could not load the camera settings.", true);

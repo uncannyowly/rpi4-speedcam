@@ -127,7 +127,7 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 			n = max(1, min(int(request.args.get("n", 20)), 200))
 		except ValueError:
 			n = 20
-		return jsonify(rt.store.recent(n))
+		return jsonify(rt.store.recent(n, confident_only=request.args.get("confident") == "1"))
 
 	@app.post("/api/detections/clear")
 	def clear_detections():

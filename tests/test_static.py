@@ -6,7 +6,7 @@ STATIC = Path(__file__).parent.parent / "speedcam" / "static"
 NEW_IDS = {
 	"st-over", "avg-label", "avg-sub", "osd-rec", "osd-time", "osd-fps", "osd-weather", "btn-report",
 	"set-limit", "set-buffer", "set-creep", "set-floor", "set-title", "set-entity", "set-lat", "set-lon", "set-keep", "set-keep-speeders",
-	"set-target", "set-nightly", "ha-status", "cc-form", "cc-date", "cc-driven", "cc-measured", "cc-current", "cc-direction", "cc-list", "btn-gallery",
+	"set-target", "set-nightly", "ha-status", "dets-hide-low", "cc-form", "cc-date", "cc-driven", "cc-measured", "cc-current", "cc-direction", "cc-list", "btn-gallery",
 }
 GALLERY_IDS = {"gallery", "gal-day", "gal-from", "gal-to", "gal-speed", "gal-dir", "gal-per", "gal-list", "gal-empty", "gal-prev",
 	"gal-next", "gal-count"}
@@ -85,3 +85,10 @@ def test_directions_are_eastbound_and_westbound():
 	for name in ("index.html", "gallery.html", "app.js", "cards.js"):
 		assert not re.search(r"(?i)left to right|right to left|L→R \(", (STATIC / name).read_text()), name
 	assert "WAY_NAMES" in (STATIC / "app.js").read_text() and "new Option(w, w)" not in (STATIC / "app.js").read_text()
+
+
+def test_recent_passes_can_hide_low_confidence():
+	app, cards = (STATIC / "app.js").read_text(), (STATIC / "cards.js").read_text()
+	assert "confident=1" in app  # the list asks the server for confident passes only
+	assert "row.confident === false" in app  # and a live pass without a confident reading is skipped
+	assert 'row.confident === false) info.append(el("span", "tag", "low confidence"))' in cards  # the tag uses the same rule

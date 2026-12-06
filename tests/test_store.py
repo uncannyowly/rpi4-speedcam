@@ -1,4 +1,5 @@
 import csv
+import dataclasses
 from datetime import date, datetime
 
 import cv2
@@ -67,7 +68,7 @@ def test_low_confidence_marked(tmp_path):
 
 def test_recent_newest_first_and_survives_restart(tmp_path):
 	store = DetectionStore(tmp_path)
-	rows = [store.add(det(second=s, track_id=s), "mph") for s in range(3)]
+	rows = [{**store.add(det(second=s, track_id=s), "mph"), "confident": True} for s in range(3)]  # as the page gets them
 	assert store.recent() == rows[::-1]
 	assert DetectionStore(tmp_path).recent() == rows[::-1]
 	assert DetectionStore(tmp_path).recent(2) == rows[::-1][:2]
@@ -112,7 +113,7 @@ def test_clear_list_keeps_every_pass(tmp_path):
 	assert all((tmp_path / r["snapshot"]).exists() for r in rows)
 	assert store.summary(now=NOW)["count"] == 3
 	assert DetectionStore(tmp_path).recent() == []  # still cleared after a restart
-	row = store.add(det(second=40, track_id=9), "mph")  # passes after the clear show up again
+	row = {**store.add(det(second=40, track_id=9), "mph"), "confident": True}  # passes after the clear show up again
 	assert store.recent() == [row]
 	assert DetectionStore(tmp_path).recent() == [row]
 	assert not hasattr(store, "clear")  # nothing in the app can delete the log any more
@@ -468,3 +469,13 @@ def test_day_rows_follows_a_replaced_log(tmp_path):
 	lines = store.csv_path.read_text(encoding="utf-8").splitlines(True)
 	store.csv_path.write_text("".join(lines[:2]), encoding="utf-8")  # a restore from a shorter backup
 	assert len(store.day_rows(date(2026, 12, 3))) == 1
+
+
+def test_recent_can_leave_out_low_confidence(tmp_path):
+	store = DetectionStore(tmp_path)
+	d = det(second=3)
+	short = Detection(d.time, d.track_id, dataclasses.replace(d.speed, frames=7), d.label, d.snapshot, d.bbox)  # seen for a moment
+	rows = [store.add(x, "mph") for x in (det(second=1, low=True), det(second=2), short)]
+	assert [r["confident"] for r in store.recent(10)] == [False, True, False]  # newest first; the report's rule
+	assert [r["time"] for r in store.recent(10, confident_only=True)] == [rows[1]["time"]]
+	assert len(store.recent(1, confident_only=True)) == 1  # n counts the passes kept, not the ones looked at

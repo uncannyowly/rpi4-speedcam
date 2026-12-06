@@ -201,7 +201,9 @@ class DetectionStore:
 		return p.mps * factor(p.direction, self._factors)
 
 	def _shown(self, row: dict) -> dict:
-		return correct_row(row, self._factors)
+		out = correct_row(row, self._factors)
+		out["confident"] = is_confident(row)  # whether its speed counts, by the report's rule
+		return out
 
 	def shown(self, row: dict) -> dict:
 		"""A logged row as the page shows it: a copy with corrected speeds."""
@@ -304,9 +306,14 @@ class DetectionStore:
 		row = next((r for r in reversed(self.day_rows(day)) if r.get("snapshot") == snapshot), None)
 		return None if row is None else self.shown(row)
 
-	def recent(self, n: int = 20) -> list[dict]:
+	def recent(self, n: int = 20, confident_only: bool = False) -> list[dict]:
+		"""The newest n passes in the list, newest first; confident_only leaves out passes whose
+		speed doesn't count (the page's "Hide low confidence")."""
 		with self._lock:
-			return [self._shown(r) for r in self._visible()[::-1][:n]]
+			rows = self._visible()[::-1]
+			if confident_only:
+				rows = [r for r in rows if is_confident(r)]
+			return [self._shown(r) for r in rows[:n]]
 
 
 def prune_snapshots(data_dir: Path, settings: Settings, now: datetime, factors: dict[str, float] | None = None) -> int:
