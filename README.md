@@ -184,7 +184,9 @@ low-confidence passes are left out of every speed.
 **Recent passes** holds the last 10. Each shows its speed on a white plate, which way it went, the
 time of day and weather, its slowest and fastest half second ("min" and "peak"), and a yellow
 "+N" diamond when it was over the limit. The thumbnail has the car's box drawn on it; click it for
-the full picture. **Clear list** empties the list on every open page. Nothing is deleted: every
+the full picture. **Hide low confidence** leaves out passes whose speed doesn't count (a reading
+that didn't fit cleanly, or a car seen for only a moment), and the browser remembers the choice.
+**Clear list** empties the list on every open page. Nothing is deleted: every
 pass stays in the log, the snapshots and the report. Nothing on the page deletes data.
 
 ## Speeder report
