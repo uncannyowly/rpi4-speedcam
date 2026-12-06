@@ -1,0 +1,16 @@
+[Unit]
+Description=Keep the Pi on WiFi: reconnect, switch to the fallback network, or reboot
+Documentation=https://github.com/uncannyowly/rpi4-speedcam#wifi-check
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/wifi-check
+ExecStart=/usr/local/sbin/wifi-check
+StateDirectory=wifi-check
+# two reconnect tries take up to about 3.5 minutes
+TimeoutStartSec=6min
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

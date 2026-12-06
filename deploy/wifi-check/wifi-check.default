@@ -1,0 +1,9 @@
+# Copy to /etc/default/wifi-check and put in your own connection names
+# (the NAME column of: nmcli connection show). FALLBACK may be left empty.
+MAIN="my-5ghz-wifi"
+FALLBACK="my-2.4ghz-wifi"
+
+# Reboot at most this often while no network works (minutes).
+#REBOOT_GAP_MIN=60
+# While on another network, try MAIN again this often (minutes).
+#MAIN_RETRY_MIN=60

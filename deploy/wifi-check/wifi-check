@@ -1,0 +1,103 @@
+#!/bin/bash
+# wifi-check: keep the Pi on WiFi. wifi-check.timer runs it every 5 minutes.
+#
+# While the router answers a ping it does nothing. When the router stops answering:
+#   1. reconnect to MAIN
+#   2. switch to FALLBACK
+#   3. reboot, at most once every REBOOT_GAP_MIN minutes, so a long router outage
+#      can't become a reboot loop (steps 1 and 2 keep running every 5 minutes)
+# On another network with a working link, it tries MAIN again every MAIN_RETRY_MIN
+# minutes and goes straight back to FALLBACK if MAIN still doesn't work.
+#
+# Settings come from /etc/default/wifi-check. MAIN and FALLBACK are the names of saved
+# NetworkManager connections (see: nmcli connection show). Actions go to the log file
+# and the journal; nothing is logged while the WiFi is fine.
+set -u
+
+MAIN=${MAIN:-}
+FALLBACK=${FALLBACK:-}
+DEVICE=${DEVICE:-wlan0}
+REBOOT_GAP_MIN=${REBOOT_GAP_MIN:-60}
+MAIN_RETRY_MIN=${MAIN_RETRY_MIN:-60}
+STATE=${STATE_DIRECTORY:-/var/lib/wifi-check}
+LOG=${LOG_FILE:-/var/log/wifi-check.log}
+
+if [ -z "$MAIN" ]; then
+	echo "wifi-check: set MAIN in /etc/default/wifi-check" >&2
+	exit 2
+fi
+
+now=$(date +%s)
+mkdir -p "$STATE"
+
+say() {
+	echo "$*"
+	echo "$(date '+%F %T') $*" >> "$LOG"
+}
+
+gateway() {
+	ip -4 route show default dev "$DEVICE" | awk '{ for (i = 1; i < NF; i++) if ($i == "via") { print $(i + 1); exit } }'
+}
+
+online() {  # the router answers at least one of 4 pings sent through the WiFi
+	local gw
+	gw=$(gateway)
+	[ -n "$gw" ] && ping -q -c 4 -W 2 -I "$DEVICE" "$gw" > /dev/null 2>&1
+}
+
+connected_to() {
+	nmcli -g GENERAL.CONNECTION device show "$DEVICE" 2> /dev/null
+}
+
+connect() {
+	say "connecting to $1"
+	timeout 90 nmcli -w 60 connection up id "$1" > /dev/null 2>&1 || return 1
+	sleep 3
+	online
+}
+
+due() {  # due NAME MINUTES: NAME last happened at least MINUTES ago, or never
+	local last
+	last=$(cat "$STATE/$1" 2> /dev/null) || last=0
+	[ $((now - ${last:-0})) -ge $(($2 * 60)) ]
+}
+
+mark() {
+	echo "$now" > "$STATE/$1"
+}
+
+on=$(connected_to)
+tried_main=
+if online; then
+	if [ -z "$FALLBACK" ] || [ "$on" = "$MAIN" ] || ! due main-retry "$MAIN_RETRY_MIN"; then
+		exit 0
+	fi
+	mark main-retry
+	say "on $on; trying $MAIN again"
+	if connect "$MAIN"; then
+		say "back on $MAIN"
+		exit 0
+	fi
+	say "$MAIN didn't work"
+	tried_main=yes
+else
+	signal=$(iw dev "$DEVICE" link 2> /dev/null | awk '/signal:/ { print $2, $3 }')
+	say "no answer from the router on ${on:-no network}${signal:+ (signal $signal)}"
+fi
+
+if [ -z "$tried_main" ] && connect "$MAIN"; then
+	say "online again on $MAIN"
+	exit 0
+fi
+if [ -n "$FALLBACK" ] && connect "$FALLBACK"; then
+	say "online on $FALLBACK"
+	exit 0
+fi
+if due reboot "$REBOOT_GAP_MIN"; then
+	mark reboot
+	say "no network works; rebooting"
+	systemctl reboot
+	exit 0
+fi
+say "no network works; rebooted less than $REBOOT_GAP_MIN minutes ago, so not again yet"
+exit 1

@@ -280,6 +280,43 @@ The unit file is [`deploy/speedcam.service`](deploy/speedcam.service). `~/speedc
 by hand instead, but stop the service first: only one program can use the camera at a time, and a
 second copy says "Camera is in use by another program" and exits.
 
+## WiFi check
+
+The Pi's built-in WiFi can stop passing traffic while it still looks connected, to the Pi and to
+the router. The camera keeps recording, but nothing can reach it. The WiFi check in
+[`deploy/wifi-check/`](deploy/wifi-check/) pings the router every 5 minutes, and when the router
+stops answering it:
+
+1. reconnects to the main network,
+2. switches to the fallback network,
+3. reboots the Pi, at most once an hour, so a long router outage can't turn into a reboot loop
+   (it keeps trying steps 1 and 2 every 5 minutes meanwhile).
+
+When it ends up on the fallback network, it tries the main one again once an hour and goes
+straight back if the main one still fails. It logs only what it does, to
+`/var/log/wifi-check.log` and the journal (`journalctl -u wifi-check`).
+
+To install it on the Pi (the network names are the NAME column of `nmcli connection show`):
+
+    cd ~/speedcam/deploy/wifi-check
+    sudo install -m 755 wifi-check /usr/local/sbin/
+    sudo install -m 644 wifi-check.service wifi-check.timer /etc/systemd/system/
+    sudo install -m 644 wifi-check.default /etc/default/wifi-check   # first time only
+    sudo nano /etc/default/wifi-check                                # your network names
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now wifi-check.timer
+
+`sudo systemctl stop wifi-check.timer` pauses it until the next boot.
+
+Raspberry Pi OS keeps the system log in memory, so a reboot or a power cut erases the clues to
+what went wrong. To keep the log on disk:
+
+    sudo mkdir -p /etc/systemd/journald.conf.d
+    printf '[Journal]\nStorage=persistent\nSystemMaxUse=500M\n' | sudo tee /etc/systemd/journald.conf.d/90-persistent.conf
+    sudo systemctl restart systemd-journald && sudo journalctl --flush
+
+After that, `journalctl -b -1` shows the log from before the last reboot.
+
 ## Performance
 
 - Motion detection runs on the 320x240 copy of each frame. At 640x480 the background model alone
@@ -303,6 +340,8 @@ second copy says "Camera is in use by another program" and exits.
 | `~/speedcam/data/site/` | The built report, as uploaded. |
 | `~/speedcam/data/publish_status.json`, `publish.log` | The last publish result and the publish process's log. |
 | `~/.ssh/speedcam_publish` | The upload key (write-only into the web server's folder). |
+| `/usr/local/sbin/wifi-check`, `/etc/default/wifi-check` | The WiFi check and its network names. |
+| `/var/log/wifi-check.log` | What the WiFi check did, one line per step. |
 
 ## Development
 
@@ -311,7 +350,8 @@ Tests need OpenCV, NumPy, Pillow (11.1, the Pi's version) and Flask, and run any
     python3 -m pytest -q
 
 That takes about 20 seconds on a desktop and 6 minutes on the Pi. Two tests check that the
-printable reminder fits on one page; they need LibreOffice and skip without it. To test on the Pi
+printable reminder fits on one page; they need LibreOffice and skip without it. Two more run the
+Gallery's script in Node.js and skip without it. To test on the Pi
 without touching the running copy, rsync the repository to another folder there and run the tests
 in it.
 
@@ -330,6 +370,10 @@ The design notes and implementation plans for each feature are in
   after it wiped the overnight passes. It now only hides older passes from the list.
 - The robot navigation app that ran on this Pi before was retired and archived in
   `~/archive/robot_nav-2026-12-03.tar.gz`.
+- **WiFi stall (2026-12-06).** Around 12:05 the Pi stopped passing traffic while the router still
+  listed it as connected. The camera kept recording (those passes have no weather, because it
+  couldn't reach Home Assistant either) until the power was cut at 12:40. The WiFi check and the
+  on-disk log were added that day.
 
 </details>
 
