@@ -202,6 +202,52 @@ def build_report(passes: list[Pass], settings: Settings, start: date, end: date,
 		list(days.items()), worst, skipped)
 
 
+@dataclass(frozen=True)
+class DayFigures:
+	"""One day's numbers for the report calendar's card."""
+	day: date
+	bucket: Bucket
+	top: Pass | None  # the fastest confident reading
+	slowest: Pass | None  # the slowest confident reading (at or above the floor, like every figure)
+	photo: Pass | None  # the fastest confident Speeder whose picture isn't too dark
+	top_dark: bool  # the top pass was a Speeder whose picture is too dark
+
+
+def day_figures(passes: list[Pass], settings: Settings, first: date, last: date,
+		dark: Callable[[Pass], bool] | None = None) -> dict[date, DayFigures]:
+	"""Figures for each day from first to last that had a vehicle. dark(p) is asked about the
+	day's Speeders, fastest first, only until one can be seen."""
+	s = settings
+	days: dict[date, tuple[Bucket, list[Pass]]] = {}
+	for p in passes:
+		d = p.time.date()
+		if not first <= d <= last or not is_vehicle(p.mps, s):
+			continue
+		bucket, confident = days.setdefault(d, (Bucket(), []))
+		bucket.add(p, s)
+		if p.confident:
+			confident.append(p)
+	out = {}
+	for d in sorted(days):
+		bucket, confident = days[d]
+		ranked = sorted(confident, key=lambda p: p.mps, reverse=True)
+		speeders = [p for p in ranked if in_speederland(p.mps, s)]  # the first, if any, is the top pass
+		photo = next((p for p in speeders if dark is None or not dark(p)), None)
+		out[d] = DayFigures(d, bucket, ranked[0] if ranked else None, ranked[-1] if ranked else None, photo,
+			bool(speeders) and photo is not speeders[0])
+	return out
+
+
+@dataclass(frozen=True)
+class CalendarMonth:
+	"""The month a report page's calendar shows. Days after `last` (the pages' last day) stay plain."""
+	month: date  # its first day
+	days: dict[date, DayFigures]
+	last: date
+	prev_href: str | None = None  # the nearest earlier month that has a page
+	next_href: str | None = None
+
+
 def resolve_range(preset: str | None, start: str | None, end: str | None, today: date) -> tuple[date, date]:
 	"""A preset ("7d", "30d", "this-month", "last-month") or two ISO dates; 7d by default."""
 	if start or end:

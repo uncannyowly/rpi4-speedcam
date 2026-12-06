@@ -4,7 +4,7 @@ from datetime import date, datetime
 import pytest
 
 from speedcam.config import Settings
-from speedcam.report import Pass, build_report, read_passes, resolve_range
+from speedcam.report import Pass, build_report, day_figures, read_passes, resolve_range
 from speedcam.store import COLUMNS
 
 MPH = 1 / 2.2369363
@@ -51,6 +51,44 @@ def test_report_numbers():
 	assert [d for d, _ in rep.by_day] == [date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 2)]
 	assert rep.by_day[1][1].vehicles == 7 and rep.by_day[0][1].vehicles == 0
 
+
+
+def test_day_figures_per_day():
+	passes = fixture() + [p(9, 0, 33, day=2)]
+	figs = day_figures(passes, Settings(), date(2026, 11, 30), date(2026, 12, 2))
+	assert sorted(figs) == [date(2026, 12, 1), date(2026, 12, 2)]  # Nov 30 had no vehicles
+	d = figs[date(2026, 12, 1)]
+	assert counts(d.bucket) == (7, 6, 2)
+	assert (round(d.top.mps / MPH), d.top.time.hour) == (36, 23)
+	assert (round(d.slowest.mps / MPH), d.slowest.time.hour) == (20, 8)  # the 3 is under the floor, the 40 low confidence
+	assert d.photo is d.top and d.top_dark is False
+	assert list(day_figures(passes, Settings(), date(2026, 12, 2), date(2026, 12, 2))) == [date(2026, 12, 2)]
+
+
+def test_day_photo_is_the_fastest_speeder_that_can_be_seen():
+	night = {"snaps/2026-12-01/230000_000000_1.jpg"}  # the 36
+
+	def one_day(passes):
+		return day_figures(passes, Settings(), date(2026, 12, 1), date(2026, 12, 1), lambda q: q.snapshot in night)[date(2026, 12, 1)]
+
+	d = one_day(fixture())
+	assert d.top_dark is True and round(d.photo.mps / MPH) == 30 and round(d.top.mps / MPH) == 36
+	night.add("snaps/2026-12-01/172000_000000_1.jpg")  # the 30 too; the 25.6 can be seen, but it stayed under the line
+	d = one_day(fixture())
+	assert d.photo is None and d.top_dark is True
+	calm = one_day([p(9, 0, 22), p(10, 0, 25)])
+	assert calm.photo is None and calm.top_dark is False
+
+
+def test_day_photo_asks_about_as_few_pictures_as_it_can():
+	asked = []
+	day_figures(fixture(), Settings(), date(2026, 12, 1), date(2026, 12, 1), lambda q: asked.append(round(q.mps / MPH)) or False)
+	assert asked == [36]
+
+
+def test_day_with_no_confident_reading():
+	d = day_figures([p(12, 0, 40, confident=False)], Settings(), date(2026, 12, 1), date(2026, 12, 1))[date(2026, 12, 1)]
+	assert counts(d.bucket) == (1, 0, 0) and (d.top, d.slowest, d.photo, d.top_dark) == (None, None, None, False)
 
 def test_empty_report():
 	rep = build_report([], Settings(), date(2026, 11, 27), date(2026, 12, 3))
