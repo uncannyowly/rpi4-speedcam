@@ -219,8 +219,8 @@ def _day_card(f: DayFigures, sp: Callable[[float | None], str], unit: str, image
 		out.append(f'<p class="cal-dark">The fastest, {sp(f.top.mps)} {u} at {_clock(f.top.time)}, was too dark to see.</p>')
 	if f.photo is not None:
 		src = image_for(f.photo)
-		# a caption only when the pictured pass isn't TOP's (the very fastest was too dark): TOP already says it
-		cap = ("" if f.photo is f.top else
+		# TOP already gives the fastest pass's speed and time: say whose picture it is, numbers only for another pass
+		cap = ("<figcaption>The day's fastest car</figcaption>" if f.photo is f.top else
 			f"<figcaption>{'Pictured: ' if src else ''}{sp(f.photo.mps)} {u} at {_clock(f.photo.time)}</figcaption>")
 		out.append('<figure class="cal-photo">' + (
 			f'<img src="{esc(src)}" alt="Car at {sp(f.photo.mps)} {u}" loading="lazy">' if src
@@ -230,6 +230,7 @@ def _day_card(f: DayFigures, sp: Callable[[float | None], str], unit: str, image
 		return (f'<div><dt>{label}</dt><dd><b class="cal-num">{sp(mps)}</b>' + (f" {u}" if mps is not None else "")
 			+ (f"<span>at {_clock(t)}</span>" if t is not None else "") + "</dd></div>")
 	top, low = f.top, f.slowest
+	out.append('<p class="cal-label">Daily averages, all vehicles</p>')  # the picture is one car, these are the whole day
 	out.append('<dl class="cal-stats">' + stat("AVERAGE", f.bucket.avg_mps)
 		+ stat("TOP", top and top.mps, top and top.time) + stat("SLOWEST", low and low.mps, low and low.time) + "</dl>")
 	out.append(f'<p class="cal-sum">{esc(_day_summary(f.bucket))}</p>'

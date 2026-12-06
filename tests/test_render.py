@@ -234,6 +234,8 @@ def test_calendar_card():
 		assert s in card, s
 	assert "too dark" not in card
 	assert "Pictured" not in card and card.count("11:00 PM") == 1  # the photo is TOP's pass: no caption saying it again
+	# the photo is one car, the numbers are the whole day's: the card must not let them read as the same
+	assert card.index("<img") < card.index("The day's fastest car") < card.index("Daily averages, all vehicles") < card.index("AVERAGE")
 	assert 'popovertargetaction="hide"' in h.split('id="day-2026-12-01"', 1)[1]
 
 
@@ -242,6 +244,7 @@ def test_calendar_card_when_the_top_was_too_dark():
 	card = _card(html(calendar=cal(figs(fixture(), dark=lambda q: q.snapshot in night))), "2026-12-01")
 	assert "The fastest, 36 mph at 11:00 PM, was too dark to see." in card
 	assert "Pictured: 30 mph at 5:20 PM" in card and 'src="img/172000_000000_1.jpg"' in card
+	assert "The day's fastest car" not in card and "Daily averages, all vehicles" in card
 	night.add("snaps/2026-12-01/172000_000000_1.jpg")  # no other Speeder can be seen
 	card = _card(html(calendar=cal(figs(fixture(), dark=lambda q: q.snapshot in night))), "2026-12-01")
 	assert "The fastest, 36 mph at 11:00 PM, was too dark to see." in card and "<img" not in card and "No picture" not in card

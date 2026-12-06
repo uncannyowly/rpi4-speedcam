@@ -123,7 +123,8 @@ button.cal-day.bad:hover, button.cal-day.bad:focus-visible { outline: 2px solid 
 .cal-photo img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-bottom: 3px solid var(--yellow); }
 .cal-photo figcaption { margin: 0; padding: 6px 14px 0; font-family: "Overpass Mono", monospace; }
 .cal-dark { margin: 10px 14px 0; color: var(--muted); font-size: 14px; }
-.cal-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 14px 0; }
+.cal-label { margin: 12px 14px 0; padding-top: 10px; border-top: 2px solid var(--line); font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--yellow); }
+.cal-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 14px 0; }
 .cal-stats dt { font-size: 11px; font-weight: 900; letter-spacing: .08em; color: var(--muted); }
 .cal-stats dd { margin: 0; font-size: 13px; color: var(--muted); }
 .cal-stats dd span { display: block; font-family: "Overpass Mono", monospace; }
