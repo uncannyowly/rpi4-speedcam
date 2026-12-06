@@ -256,3 +256,8 @@ def test_creepersville_setting():
 	assert _settings(creeper_max_mps=3.0).creeper_max_mps == 3.0
 	with pytest.raises(ValueError, match="creeper_max_mps"):
 		_settings(creeper_max_mps=12.0)  # above the 25 mph limit
+
+
+def test_a_check_without_a_way_asks_for_eastbound_or_westbound():
+	with pytest.raises(ValueError, match="Pick which way you drove: Eastbound or Westbound."):
+		apply_update(Config(), {"add_cal_check": {"date": "2026-12-01", "driven": 20, "measured": 21, "unit": "mph"}})

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageStat
 
-from .config import DIRECTIONS, CalCheck
+from .config import DIRECTION_NAMES, DIRECTIONS, CalCheck
 from .correction import drives, factors
 from .geometry import FT_TO_M, Calibration
 from .report import WORST_N, Bucket, CalendarMonth, DayFigures, Pass, Report
@@ -24,7 +24,6 @@ from .rules import creepersville_line, display_speed, limit, over_by, speederlan
 from .weather import WEATHER_LABELS
 
 DISCLAIMER = "Measured by a home camera, not an official speed check."
-DIRECTIONS = {"L→R": "Left to right", "R→L": "Right to left"}
 DARK_MEAN = 20  # mean brightness (0 to 255) under which a picture is headlights on black
 BAD_DAY_PCT = 50  # a calendar day is tinted when over this share of its confident readings were Speeders
 BAD_DAY_MIN = 20  # and it had at least this many, so a quiet day isn't tinted on 2 of 3 cars
@@ -65,14 +64,15 @@ def _correction_text(cal_checks: Sequence[CalCheck]) -> str:
 	else:
 		parts = []
 		for d in DIRECTIONS:
+			name = DIRECTION_NAMES[d]
 			if d not in f:
-				parts.append(f"{d} readings are not corrected yet")
+				parts.append(f"{name} readings are not corrected yet")
 				continue
 			pct, drove = round(abs(f[d] - 1) * 100), _plural(n[d], "test drive", "test drives")
 			if pct == 0:
-				parts.append(f"{d} readings need no correction ({drove})")
+				parts.append(f"{name} readings need no correction ({drove})")
 			else:
-				parts.append(f"{d} readings are {'lowered' if f[d] < 1 else 'raised'} {pct}% ({drove})")
+				parts.append(f"{name} readings are {'lowered' if f[d] < 1 else 'raised'} {pct}% ({drove})")
 		text = "Speeds are corrected by test drives past the camera at a known speed: " + " and ".join(parts) + "."
 	if cal_checks:
 		text += f" Latest test drive {_day(max(date.fromisoformat(c.date) for c in cal_checks))}."
@@ -342,7 +342,7 @@ def render_report(rep: Report, *, title: str, calibration: Calibration | None, c
 		+ _table(part_rows + [("Weekdays", rep.weekday), ("Weekends", rep.weekend)], sp, unit) + "</section>")
 
 	# which way
-	dir_rows = [(DIRECTIONS.get(k, k), b) for k, b in rep.by_direction.items()]
+	dir_rows = [(DIRECTION_NAMES.get(k, k), b) for k, b in rep.by_direction.items()]
 	out.append('<section><h2 class="sign-h">Which way</h2>'
 		+ (_table(dir_rows, sp, unit) if dir_rows else '<p class="muted">No passes in this range yet.</p>') + "</section>")
 

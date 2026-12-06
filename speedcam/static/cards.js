@@ -17,6 +17,7 @@ function fmtTime(iso) {
 }
 
 const ARROWS = { "L→R": "→", "R→L": "←" };
+const WAY_NAMES = { "L→R": "Eastbound", "R→L": "Westbound" }; // as config.DIRECTION_NAMES (L→R is east)
 
 function el(tag, cls, text) {
 	const e = document.createElement(tag);
@@ -56,7 +57,9 @@ function detItem(row, isNew, src) { // src: a smaller picture (the gallery's pre
 	const info = el("div");
 	const line = el("div", "pass-line");
 	const shown = toShown(Number(row.speed_mps));
-	line.append(el("span", "plate", shown), el("span", "unit", unitNow()), el("span", "dir", ARROWS[row.direction] || row.direction));
+	const dir = el("span", "dir", ARROWS[row.direction] || row.direction);
+	if (WAY_NAMES[row.direction]) dir.title = WAY_NAMES[row.direction];
+	line.append(el("span", "plate", shown), el("span", "unit", unitNow()), dir);
 	let remind = null;
 	if (cfg && row.confidence === "ok" && shown > cfg.limit) {
 		const dia = el("span", "dia");

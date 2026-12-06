@@ -71,3 +71,17 @@ def test_gallery_per_page_choices():
 	sel = re.search(r'<select id="gal-per"[^>]*>(.*?)</select>', page, re.S).group(1)
 	assert re.findall(r'<option value="(\d+)"', sel) == ["25", "50", "100"]
 	assert re.search(r'<option value="25" selected>', sel)
+
+
+def test_directions_are_eastbound_and_westbound():
+	from speedcam.config import DIRECTION_NAMES
+	assert DIRECTION_NAMES == {"L→R": "Eastbound", "R→L": "Westbound"}  # Seth: left to right is east
+	cards = (STATIC / "cards.js").read_text()
+	index, gallery = (STATIC / "index.html").read_text(), (STATIC / "gallery.html").read_text()
+	for way, name in DIRECTION_NAMES.items():
+		assert f'"{way}": "{name}"' in cards, way  # WAY_NAMES, which app.js uses too
+		assert f'<option value="{way}">{name}</option>' in index, way
+		assert re.search(f'<option value="{way}">[→←] {name}</option>', gallery), way
+	for name in ("index.html", "gallery.html", "app.js", "cards.js"):
+		assert not re.search(r"(?i)left to right|right to left|L→R \(", (STATIC / name).read_text()), name
+	assert "WAY_NAMES" in (STATIC / "app.js").read_text() and "new Option(w, w)" not in (STATIC / "app.js").read_text()

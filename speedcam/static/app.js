@@ -206,7 +206,7 @@ async function loadWeatherStatus() {
 }
 
 // ---------- calibration checks ----------
-const WAYS = ["L→R", "R→L"];
+const WAYS = ["L→R", "R→L"]; // as logged; people read WAY_NAMES (cards.js)
 
 function offBy(measured, driven) {
 	const pct = Math.round(Math.abs(measured / driven - 1) * 100);
@@ -217,9 +217,9 @@ function fillCalCheck() {
 	const corr = cfg.corrections || {};
 	$("cc-current").replaceChildren(...WAYS.map((w) => {
 		const c = corr[w];
-		if (!c) return el("p", "note", `${w}: not corrected yet.`);
+		if (!c) return el("p", "note", `${WAY_NAMES[w]}: not corrected yet.`);
 		const drives = `${c.drives} drive${c.drives === 1 ? "" : "s"}`;
-		return el("p", "note", `${w}: the camera reads ${offBy(1, c.factor)}, corrected from ${drives}.`);
+		return el("p", "note", `${WAY_NAMES[w]}: the camera reads ${offBy(1, c.factor)}, corrected from ${drives}.`);
 	}));
 	const list = $("cc-list");
 	list.replaceChildren();
@@ -229,15 +229,15 @@ function fillCalCheck() {
 
 function checkItem(c, i) {
 	const li = el("li", "cc-item" + (c.use ? "" : " off"));
-	const way = c.direction || "way not recorded";
+	const way = WAY_NAMES[c.direction] || c.direction || "way not recorded";
 	li.append(el("span", "cc-what",
 		`${c.date}, ${way}: drove ${c.driven} ${c.unit}, the camera read ${c.measured} ${c.unit} (${offBy(c.measured, c.driven)})`));
 	if (!c.direction) {
 		const pick = el("select");
 		const ask = new Option("Which way? Needed to use it", "", true, true);
 		ask.disabled = true;
-		pick.append(ask, ...WAYS.map((w) => new Option(w, w)));
-		pick.onchange = () => editCheck(i, { direction: pick.value }, `Check from ${c.date} marked ${pick.value}. Tick Use to correct speeds with it.`);
+		pick.append(ask, ...WAYS.map((w) => new Option(WAY_NAMES[w], w)));
+		pick.onchange = () => editCheck(i, { direction: pick.value }, `Check from ${c.date} marked ${WAY_NAMES[pick.value]}. Tick Use to correct speeds with it.`);
 		li.append(pick);
 	} else {
 		const label = el("label", "check");

@@ -34,6 +34,7 @@ TEXT_SETTINGS = {
 }
 BOOL_SETTINGS = {"publish_nightly"}
 DIRECTIONS = ("L→R", "R→L")  # as logged in the CSV's direction column
+DIRECTION_NAMES = {"L→R": "Eastbound", "R→L": "Westbound"}  # what people read: left to right is east (Seth)
 MAX_CAL_CHECKS = 100
 CHECK_TYPO = 0.5  # a camera reading more than 50% away from the speed driven is a typo
 COORD_SETTINGS = {"lat": 90.0, "lon": 180.0}  # None (or "") means not set
@@ -194,7 +195,7 @@ def _coord(key: str, value, bound: float) -> float | None:
 def _direction(v, allow_blank: bool) -> str:
 	if v in DIRECTIONS or (allow_blank and v == ""):
 		return v
-	raise ValueError("Pick which way you drove: L→R or R→L.")
+	raise ValueError("Pick which way you drove: Eastbound or Westbound.")
 
 
 def _use(v) -> bool:

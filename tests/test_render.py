@@ -48,14 +48,14 @@ def test_headline_numbers():
 def test_how_its_measured_states_the_correction():
 	h = html(cal_checks=(CalCheck("2026-12-01", 25, 27, "mph", "L→R"), CalCheck("2026-12-02", 25, 27, "mph", "L→R"),
 		CalCheck("2026-12-03", 30, 29, "mph", "R→L"), CalCheck("2026-12-04", 10, 13, "mph", "", False)))
-	assert ("Speeds are corrected by test drives past the camera at a known speed: L→R readings are lowered 7% "
-		"(2 test drives) and R→L readings are raised 3% (1 test drive). Latest test drive Dec 4, 2026.") in h
+	assert ("Speeds are corrected by test drives past the camera at a known speed: Eastbound readings are lowered 7% "
+		"(2 test drives) and Westbound readings are raised 3% (1 test drive). Latest test drive Dec 4, 2026.") in h
 	assert "Speeds are not corrected by test drives yet." in html(cal_checks=())
 	assert "Latest test drive" not in html(cal_checks=())
 	h = html(cal_checks=(CalCheck("2026-12-01", 25, 27, "mph", "L→R"),))
-	assert "L→R readings are lowered 7% (1 test drive) and R→L readings are not corrected yet." in h
+	assert "Eastbound readings are lowered 7% (1 test drive) and Westbound readings are not corrected yet." in h
 	spot_on = html(cal_checks=(CalCheck("2026-12-01", 25, 25.1, "mph", "R→L"),))
-	assert "R→L readings need no correction (1 test drive)." in spot_on  # not "raised 0%"
+	assert "Westbound readings need no correction (1 test drive)." in spot_on  # not "raised 0%"
 	off = html(cal_checks=(CalCheck("2026-12-04", 10, 13, "mph", "", False),))
 	assert "Speeds are not corrected by test drives yet. Latest test drive Dec 4, 2026." in off
 
@@ -275,3 +275,10 @@ def test_calendar_month_links():
 	c = _cal(html(calendar=cal({}, prev_href="a.html", next_href="b.html")))
 	assert '<a class="cal-nav" href="b.html"' in c and c.count('<a class="cal-nav"') == 2
 	assert 'class="cal"' not in html()  # no calendar unless asked
+
+
+def test_directions_are_eastbound_and_westbound():
+	h = html()  # the fixture: passes left to right, and one right to left
+	way = h.split(">Which way<", 1)[1].split("</section>", 1)[0]
+	assert "<th>Eastbound</th>" in way and "<th>Westbound</th>" in way  # Seth: left to right is east
+	assert "L→R" not in h and "R→L" not in h and "Left to right" not in h and "Right to left" not in h
