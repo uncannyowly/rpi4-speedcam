@@ -19,10 +19,13 @@ uploads over the web, or can reach the Pi.
   limit (the visitor's address comes from Cloudflare's `CF-Connecting-IP`, trusted only from
   Docker's private ranges, since every request arrives through the proxy); strict
   Content-Security-Policy (no scripts at all), nosniff, no referrer, `X-Robots-Tag: noindex`;
-  short caching for pages, long for pictures and fonts. A future domain not behind
-  Cloudflare would share one rate-limit bucket until its proxy passes the visitor's address.
-- `check.sh`: checks a running container (methods, hidden files, listings, headers, and that
-  one flooding visitor doesn't lock out another). Run it against a local copy:
+  short caching for pages, long for pictures and fonts. Every file says `no-transform`, so
+  Cloudflare passes it through unchanged (otherwise its bot detection adds a script to each
+  page, which the CSP blocks). That also stops Cloudflare compressing, so nginx gzips here.
+  A future domain not behind Cloudflare would share one rate-limit bucket until its proxy
+  passes the visitor's address.
+- `check.sh`: checks a running container (methods, hidden files, listings, headers,
+  compression, and that one flooding visitor doesn't lock out another). Run it against a local copy:
   `deploy/web/check.sh http://127.0.0.1:8095`.
 - `speeders.subfolder.conf`: the `/speeders/` route for SWAG.
 
@@ -63,6 +66,16 @@ bind mounts once broke the Mellow container).
        docker exec letsencrypt nginx -t && docker exec letsencrypt nginx -s reload
 
    Only reload if the test passes.
+
+## Change the config
+
+Write the new file over the old one in place, for example
+`ssh mrbubbles 'cat > /srv/speedcam-web/nginx.conf' < deploy/web/nginx.conf`. rsync and most
+editors swap in a new file instead, and the container keeps reading the old one. Then
+
+    docker exec speedcam-web nginx -t && docker exec speedcam-web nginx -s reload
+
+and run `check.sh`.
 
 ## Take it down
 

@@ -18,9 +18,15 @@ expect "no folder listing" 403 "$(code "$B/fonts/")"
 expect "missing file" 404 "$(code "$B/nope")"
 expect "healthz" 200 "$(code "$B/healthz")"
 headers=$(curl -s -D - -o /dev/null "$B/")
-for h in "content-security-policy: default-src 'none'" "x-content-type-options: nosniff" "referrer-policy: no-referrer" "x-robots-tag: noindex"; do
+for h in "content-security-policy: default-src 'none'" "x-content-type-options: nosniff" "referrer-policy: no-referrer" "x-robots-tag: noindex" \
+		"cache-control: public, max-age=300, no-transform"; do
 	if grep -qi "^$h" <<<"$headers"; then echo "ok    header $h"; else echo "FAIL  header $h missing"; fail=1; fi
 done
+# no-transform keeps Cloudflare from adding its bot-check script to the pages, and from compressing
+# them too, so nginx compresses them itself
+encoding() { curl -s -D - -o /dev/null -H "Accept-Encoding: gzip" "$1" | tr -d '\r' | awk -F': ' 'tolower($1) == "content-encoding" { print $2 }'; }
+expect "page gzipped" gzip "$(encoding "$B/")"
+expect "stylesheet gzipped" gzip "$(encoding "$B/style.css")"
 
 # one visitor floods well past the limit (30/s, burst 100) for a couple of seconds...
 flood_out=$(mktemp)
