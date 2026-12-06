@@ -254,12 +254,12 @@ def _calendar(cal: CalendarMonth, sp: Callable[[float | None], str], unit: str, 
 		cells.append(f'<button type="button" class="cal-day{bad}" popovertarget="day-{d.isoformat()}" '
 			f'aria-label="{esc(_weekday(d) + ": " + _day_summary(f.bucket))}">{n}</button>')
 		cards.append(_day_card(f, sp, unit, image_for))
-	return ('<aside class="cal" aria-label="Calendar">'
+	return ('<aside class="cal"><h2 class="sign-h">Daily Avgs</h2><div class="cal-box">'
 		f'<div class="cal-head">{nav(cal.prev_href, "‹", "Earlier month")}<b class="cal-month">{m:%B %Y}</b>'
 		f'{nav(cal.next_href, "›", "Later month")}</div>'
 		f'<div class="cal-grid">{"".join(cells)}</div>'
 		f'<p class="cal-key"><span><i class="cal-swatch"></i>over {BAD_DAY_PCT}% Speeders</span>'
-		+ ("<span>Pick a day to see its numbers.</span>" if cards else "") + "</p>"
+		+ ("<span>Pick a day to see its numbers.</span>" if cards else "") + "</p></div>"
 		+ "".join(cards) + "</aside>")
 
 

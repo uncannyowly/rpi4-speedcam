@@ -101,7 +101,7 @@ figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
    the public page stays script-free. Never set display on .cal-pop: that would show closed cards. */
 .r-headline.with-cal { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px 24px; align-items: start; }
 .with-cal .tiles { grid-template-columns: repeat(3, 1fr); }
-.cal { background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; }
+.cal-box { background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .cal-month { font-size: 15px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
 .cal-nav { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; font-size: 20px; font-weight: 900; line-height: 1; text-decoration: none; }
@@ -163,7 +163,7 @@ button.cal-day.bad:hover, button.cal-day.bad:focus-visible { outline: 2px solid 
 	.key.spd { background: #000; }
 	.pass img { border-bottom-color: #000; }
 	section, .pass, .tile { break-inside: avoid; }
-	.cal, button.cal-day { background: #fff; border-color: #000; color: #000; }
+	.cal-box, button.cal-day { background: #fff; border-color: #000; color: #000; }
 	button.cal-day.bad, .cal-swatch { background: #ccc; }
 	.cal-day, .cal-dow, .cal-key { color: #333; }
 	.cal-nav { visibility: hidden; }

@@ -216,6 +216,7 @@ def test_calendar_grid():
 	h = html(calendar=cal(figs(fixture() + [p(9, 0, 33, day=2)], last=date(2026, 12, 2))))
 	c = _cal(h)
 	assert "December 2026" in c and c.count('class="cal-dow"') == 7 and c.count('class="cal-pad"') == 2  # Dec 1 2026 is a Tuesday
+	assert c.index('<h2 class="sign-h">Daily Avgs</h2>') < c.index("December 2026")  # Seth's title over the calendar
 	assert c.count('class="cal-day') == 31
 	assert 'popovertarget="day-2026-12-01"' in c and 'id="day-2026-12-01"' in c
 	assert 'popovertarget="day-2026-12-02"' not in c and 'id="day-2026-12-02"' not in c  # after the page's last day: plain
