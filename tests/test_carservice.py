@@ -1,8 +1,11 @@
+import time
+
 import numpy as np
 
+from speedcam import carservice
 from speedcam.carlearn import unit
 from speedcam.carservice import BACKOFF_S, REFIT_EVERY_S, TRIES
-from tests.carfakes import S, printed_service, run_until_idle, service, vec
+from tests.carfakes import S, printed_service, ranked, run_until_idle, service, vec
 
 
 def test_nothing_runs_while_a_car_is_in_view(tmp_path):
@@ -67,3 +70,71 @@ def test_refit_waits_a_minute_and_starts_from_scratch(tmp_path):
 	svc.book.untick(S(0))
 	clock.t += REFIT_EVERY_S
 	assert svc.step() == "refit" and svc.street.plain == (0, 0)
+
+
+def test_similar_waits_for_an_unprinted_pass_then_ranks(tmp_path):
+	svc, _, _ = service(tmp_path, passes=3, vectors=ranked(3))
+	assert svc.similar(S(0))["state"] == "waiting"
+	run_until_idle(svc)
+	got = svc.similar(S(0))
+	assert got["state"] == "ready" and [r["snapshot"] for r in got["rows"]] == [S(1), S(2)] and got["missing"] == 0
+
+
+def test_similar_is_busy_while_the_road_stays_busy(tmp_path, monkeypatch):
+	monkeypatch.setattr(carservice, "SEARCH_WAIT_S", 0.2)
+	svc, _, _ = printed_service(tmp_path, passes=2)
+	svc.rt.status["objects"] = 1
+	t0 = time.monotonic()
+	assert svc.similar(S(0)) == {"state": "busy"}
+	assert time.monotonic() - t0 < 1
+
+
+def test_similar_skips_pictures_that_are_gone(tmp_path):
+	svc, _, _ = printed_service(tmp_path, passes=3, vectors=ranked(3))
+	(tmp_path / "data" / S(1)).unlink()
+	assert [r["snapshot"] for r in svc.similar(S(0))["rows"]] == [S(2)]
+
+
+def test_a_named_car_searches_with_all_its_passes_and_leaves_out_dismissed(tmp_path):
+	svc, _, _ = printed_service(tmp_path, passes=4, vectors=ranked(4))
+	fj = svc.tick(S(0), name="FJ", query=S(1))
+	svc.dismiss(S(2), fj.id)
+	got = svc.similar(S(0))
+	assert [r["snapshot"] for r in got["rows"]] == [S(3)] and got["car"] == {"id": fj.id, "name": "FJ"}
+
+
+def test_filters_apply_to_look_alikes(tmp_path):  # 27, 11, 27, 28 mph
+	svc, _, _ = printed_service(tmp_path, passes=4, mps=[12.0, 5.0, 12.0, 12.5], dirs=["L→R", "L→R", "R→L", "L→R"])
+	assert {r["snapshot"] for r in svc.similar(S(0), min_speed=25)["rows"]} == {S(2), S(3)}
+	assert [r["snapshot"] for r in svc.similar(S(0), way="R→L")["rows"]] == [S(2)]
+
+
+def test_repeat_cars_tally(tmp_path):  # 11, 27, 29, 28 mph; limit 25
+	svc, _, _ = printed_service(tmp_path, passes=4, mps=[5.0, 12.0, 13.0, 12.5])
+	fj = svc.tick(S(1), name="blue FJ", query=S(2))
+	svc.tick(S(3), car_id=fj.id)
+	svc.tick(S(0), name="slow one")
+	got = svc.repeat_cars()
+	assert [c["name"] for c in got["cars"]] == ["blue FJ", "slow one"]
+	assert got["cars"][0] == {"id": fj.id, "name": "blue FJ", "passes": 3, "speeding": 3, "fastest": 29,
+		"last_seen": "2026-12-03T12:00:03", "usually": "12-2 PM, eastbound", "picture": S(3)}
+
+
+def test_labels_show_cars_and_open_flags(tmp_path):
+	svc, _, _ = printed_service(tmp_path, passes=3)
+	fj = svc.tick(S(1), name="blue FJ")
+	svc.index.set_flag(S(2), fj.id, 0.9)
+	got = svc.labels([S(0), S(1), S(2)])
+	assert got[S(0)] == {"car": None, "flag": None}
+	assert got[S(1)] == {"car": {"id": fj.id, "name": "blue FJ"}, "flag": None}
+	assert got[S(2)] == {"car": None, "flag": {"id": fj.id, "name": "blue FJ"}}
+	svc.dismiss(S(2), fj.id)
+	assert svc.labels([S(2)])[S(2)]["flag"] is None
+
+
+def test_similar_waits_until_the_search_set_is_built(tmp_path):
+	svc, _, _ = printed_service(tmp_path, passes=3)
+	again = carservice.CarService(svc.rt, tmp_path / "data", client_factory=lambda: None)  # a restart
+	assert again.similar(S(0))["state"] == "waiting"
+	run_until_idle(again)
+	assert again.similar(S(0))["state"] == "ready"

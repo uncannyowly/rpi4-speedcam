@@ -26,6 +26,7 @@ from .carbook import CarBook, CarBookError
 from .carindex import PrintIndex
 from .carlearn import DISTRACTORS, FLAG_NEIGHBOURS, FLAG_START, Street, apply, best_match, flag_for, learn_street, progress, tune_threshold
 from .carprints import DIMS, MIN_BOX_W, PrintClient, PrintDied, PrintError
+from .rules import display_speed, is_confident, is_speeder
 
 QUIET_S = 2.0  # seconds with no object in view before background work runs
 SEARCH_WAIT_S = 3.0  # a search waits this long for an empty road, then says the road is busy
@@ -49,6 +50,23 @@ def parse_bbox(text) -> tuple[int, int, int, int] | None:
 	except ValueError:
 		return None
 	return (x, y, w, h) if w > 0 and h > 0 else None
+
+
+def _hour(h: int) -> tuple[int, str]:
+	return h % 12 or 12, "AM" if h % 24 < 12 else "PM"
+
+
+def usual_time(hours: list[int], ways: list[str]) -> str | None:
+	"""When and which way a car usually goes: "2-4 PM, eastbound", from the hour with the most
+	passes (ties: earliest) and the direction two thirds of its passes take ("both ways" if none)."""
+	if not hours:
+		return None
+	start = max(range(24), key=lambda h: (hours.count(h), -h))
+	(a, am), (b, bm) = _hour(start), _hour(start + 2)
+	span = f"{a}-{b} {bm}" if am == bm else f"{a} {am}-{b} {bm}"
+	east, west = ways.count("L→R"), ways.count("R→L")
+	way = "eastbound" if east * 3 >= 2 * len(ways) else "westbound" if west * 3 >= 2 * len(ways) else "both ways"
+	return f"{span}, {way}"
 
 
 def _usable_box(job: Job) -> bool:
@@ -382,3 +400,145 @@ class CarService(threading.Thread):
 			if wrong:
 				answers += [(float(s), False) for s in best_match(R, apply(street.T, np.stack(wrong)))]
 		return answers
+
+	# Searches, labels and answers (called from the web page's threads)
+
+	def _car_label(self, car) -> dict | None:
+		return {"id": car.id, "name": car.name} if car is not None else None
+
+	def _label(self, snapshot: str, flags: dict) -> dict:
+		car = self.book.car_of(snapshot)
+		flag = None
+		if car is None and snapshot in flags:
+			c = self.book.get(flags[snapshot][0])
+			if c is not None and c.passes and snapshot not in c.dismissed:
+				flag = self._car_label(c)
+		return {"car": self._car_label(car), "flag": flag}
+
+	def labels(self, snapshots) -> dict[str, dict]:
+		"""Each pass's car and open flag, as {"id", "name"} or None."""
+		if not self.available:
+			return {s: {"car": None, "flag": None} for s in snapshots}
+		flags = self.index.flags()
+		return {s: self._label(s, flags) for s in snapshots}
+
+	def _lookup(self, snapshot: str, days: dict) -> dict | None:
+		"""A pass's row as the page shows it, reading each day of the log once per call."""
+		try:
+			day = date.fromisoformat(snapshot.split("/")[1])
+		except (IndexError, ValueError):
+			return None
+		if day not in days:
+			days[day] = {r.get("snapshot"): r for r in self.rt.store.day_rows(day)}
+		row = days[day].get(snapshot)
+		return self.rt.store.shown(row) if row is not None else None
+
+	def _missing(self) -> int:
+		"""Passes with pictures and usable boxes that have no fingerprint yet."""
+		with self.lock:
+			return sum(1 for s, j in self._jobs.items() if _usable_box(j) and not self.index.has(s) and s not in self._set_aside)
+
+	def similar(self, snapshot: str, min_speed: int = 0, way: str = "") -> dict:
+		"""Look-alikes of a pass, best first. Not ready yet: {"state": "unknown" | "small" |
+		"waiting" | "busy"}. A pass of a named car searches with all of the car's passes."""
+		row = self.rt.store.find(snapshot) if self.available else None
+		if row is None or not (self.data_dir / snapshot).is_file():
+			return {"state": "unknown"}
+		box = parse_bbox(row.get("bbox"))
+		if box is None or box[2] < MIN_BOX_W:
+			return {"state": "small"}
+		if not self.index.has(snapshot):
+			if snapshot in self._set_aside:
+				return {"state": "unknown"}  # its picture couldn't be fingerprinted
+			self.ask(snapshot)
+			return {"state": "waiting", "missing": self._missing()}
+		if self._fitted_version is None:  # just started: the search set isn't built yet
+			return {"state": "waiting", "missing": self._missing()}
+		deadline = time.monotonic() + SEARCH_WAIT_S
+		while not self.rt.road_quiet(QUIET_S):  # the search reads every fingerprint: wait for an empty road
+			if time.monotonic() >= deadline:
+				return {"state": "busy"}
+			time.sleep(0.1)
+		with self.lock:
+			car = self.book.car_of(snapshot)
+			refs = self.index.vectors(car.passes if car is not None else [snapshot])
+			skip = set(car.passes) | set(car.dismissed) if car is not None else {snapshot}
+			scores = best_match(apply(self.street.T, np.stack(list(refs.values()))), self._rows.m)
+			names = self._names
+			flags = self.index.flags()
+		missing, unit, rows, days = self._missing(), self.rt.cfg.settings.unit, [], {}
+		for i in np.argsort(-scores, kind="stable"):
+			s = names[i]
+			if s in skip or not (self.data_dir / s).is_file():
+				continue
+			r = self._lookup(s, days)
+			if r is None or (way and r.get("direction") != way):
+				continue
+			try:
+				if display_speed(float(r["speed_mps"]), unit) < min_speed:
+					continue
+			except (KeyError, ValueError):
+				continue
+			rows.append({**r, **self._label(s, flags)})
+			if len(rows) >= RESULTS_MAX:
+				break
+		return {"state": "ready", "rows": rows, "missing": missing, "car": self._car_label(car)}
+
+	def _car_passes(self, car, days: dict) -> list[dict]:
+		"""A car's logged passes as the page shows them, newest first."""
+		rows = [r for s in car.passes if (r := self._lookup(s, days)) is not None]
+		return sorted(rows, key=lambda r: (r.get("time", ""), r.get("snapshot", "")), reverse=True)
+
+	def car_rows(self, car_id: int) -> list[dict]:
+		"""Every pass of a named car that still has a picture, newest first."""
+		car = self.book.get(car_id) if self.available else None
+		if car is None:
+			return []
+		flags = self.index.flags()
+		return [{**r, **self._label(r["snapshot"], flags)} for r in self._car_passes(car, {})
+			if (self.data_dir / r["snapshot"]).is_file()]
+
+	def repeat_cars(self) -> dict:
+		"""The named cars with their tallies, most speeding passes first, and the matching line."""
+		if not self.available:
+			return {"cars": [], "progress": None}
+		s, days, out = self.rt.cfg.settings, {}, []
+		for car in self.book.cars():
+			rows = self._car_passes(car, days)
+			speeds = []
+			for r in rows:
+				try:
+					speeds.append((is_confident(r), float(r["speed_mps"])))
+				except (KeyError, ValueError):
+					pass
+			fast = [display_speed(mps, s.unit) for ok, mps in speeds if ok]
+			hours = [int(r["time"][11:13]) for r in rows if r.get("time", "")[11:13].isdigit()]
+			out.append({"id": car.id, "name": car.name, "passes": len(car.passes),
+				"speeding": sum(1 for ok, mps in speeds if ok and is_speeder(mps, s)),
+				"fastest": max(fast) if fast else None,
+				"last_seen": rows[0]["time"] if rows else None,
+				"usually": usual_time(hours, [r.get("direction", "") for r in rows]),
+				"picture": next((r["snapshot"] for r in rows if (self.data_dir / r["snapshot"]).is_file()), None)})
+		out.sort(key=lambda c: (-c["speeding"], -c["passes"], c["name"].casefold()))
+		return {"cars": out, "progress": self.progress_line}
+
+	def tick(self, snapshot: str, car_id: int | None = None, name: str | None = None, query: str | None = None,
+			via_flag: bool = False):
+		car = self.book.tick(snapshot, car_id=car_id, name=name, query=query, via_flag=via_flag)
+		for s in {snapshot, query} - {None}:
+			if self.book.car_of(s) is not None:
+				self.index.clear_flag(s)
+		return car
+
+	def untick(self, snapshot: str):
+		car = self.book.untick(snapshot)
+		self.index.clear_flag(snapshot)
+		return car
+
+	def rename(self, car_id: int, name: str):
+		return self.book.rename(car_id, name)
+
+	def dismiss(self, snapshot: str, car_id: int):
+		car = self.book.dismiss(snapshot, car_id)
+		self.index.clear_flag(snapshot)
+		return car
