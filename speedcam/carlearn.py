@@ -1,8 +1,8 @@
-"""Learning from Seth's answers: which fingerprint differences are the street (light, direction,
+"""Learning from the answers on the page: which fingerprint differences are the street (light, direction,
 lane) rather than the car, and how sure a flag must be.
 
 Everything here is rebuilt from scratch from the current answers, so undoing a wrong tick also
-undoes what was learned from it. What it learns is used only when a replay of his own confirmed
+undoes what was learned from it. What it learns is used only when a replay of the confirmed
 matches ranks them better than the plain fingerprint does.
 """
 from __future__ import annotations
@@ -125,7 +125,7 @@ def tune_threshold(answers, start: float = FLAG_START) -> float:
 
 def flag_for(sims, owners, dismissed_best: dict, threshold: float) -> tuple[int, float] | None:
 	"""A flag for a new pass: one of its FLAG_NEIGHBOURS closest look-alikes is a named car's pass,
-	close enough, and closer than anything Seth said isn't that car."""
+	close enough, and closer than anything answered as not that car."""
 	sims = np.asarray(sims)
 	if sims.size == 0:
 		return None

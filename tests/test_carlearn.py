@@ -67,7 +67,7 @@ def test_flag_needs_a_close_neighbour_that_is_a_named_car():
 	assert flag_for(sims, owners, {}, 0.65) == (7, pytest.approx(0.8))
 	assert flag_for(sims, owners, {}, 0.85) is None
 	assert flag_for(np.array([0.9, 0.85, 0.8]), [None, None, 7], {}, 0.65) is None  # only third closest
-	assert flag_for(sims, owners, {7: 0.82}, 0.65) is None  # closer to a pass Seth said isn't car 7
+	assert flag_for(sims, owners, {7: 0.82}, 0.65) is None  # closer to a pass answered as not car 7
 
 
 def test_progress_line():

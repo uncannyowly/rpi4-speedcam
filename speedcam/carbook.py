@@ -1,4 +1,4 @@
-"""Named cars: the passes Seth confirmed as one car, and the look-alikes he said aren't it.
+"""Named cars: the passes confirmed as one car, and the look-alikes answered as not it.
 
 Kept in data/cars/cars.json, written whole and swapped in like the config. A pass belongs to at
 most one car. Nothing here deletes a pass or a picture: undoing a tick only removes the label, and
@@ -29,8 +29,8 @@ class Car:
 	id: int
 	name: str
 	passes: tuple[str, ...]
-	dismissed: tuple[str, ...]  # flags or look-alikes Seth said aren't this car
-	flag_yes: tuple[str, ...]  # passes he confirmed from a flag
+	dismissed: tuple[str, ...]  # flags or look-alikes answered as not this car
+	flag_yes: tuple[str, ...]  # passes confirmed from a flag
 
 
 def clean_name(name) -> str:
@@ -147,8 +147,8 @@ class CarBook:
 
 	def tick(self, snapshot: str, car_id: int | None = None, name: str | None = None, query: str | None = None,
 			via_flag: bool = False) -> Car:
-		"""Seth says snapshot is this car (car_id, or the car called name, made if new). query, the
-		pass he searched from, joins first when it is in no car yet."""
+		"""Answers that snapshot is this car (car_id, or the car called name, made if new). query, the
+		pass searched from, joins first when it is in no car yet."""
 		if not snapshot:
 			raise CarBookError("No pass given.")
 		with self._lock:
@@ -208,7 +208,7 @@ class CarBook:
 			return self._car(car)
 
 	def dismiss(self, snapshot: str, car_id: int) -> Car:
-		"""Seth says snapshot isn't this car (a flag or a look-alike): it won't be flagged for it again."""
+		"""Answers that snapshot isn't this car (a flag or a look-alike): it won't be flagged for it again."""
 		if not snapshot:
 			raise CarBookError("No pass given.")
 		with self._lock:

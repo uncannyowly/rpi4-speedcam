@@ -23,6 +23,7 @@ from .report import pass_from_row, resolve_range
 from .rules import display_speed, limit, under_line
 from .runtime import Runtime
 from .weather import WEATHER_LABELS
+from .web_cars import register_car_routes
 
 STATIC = Path(__file__).parent / "static"
 IMAGE = {"width": MAIN_SIZE[0], "height": MAIN_SIZE[1]}
@@ -207,6 +208,8 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 		path = safe_join(str(rt.store.data_dir / "snaps"), p[len("snaps/"):])
 		return path if path is not None and os.path.isfile(path) else None
 
+	register_car_routes(app, rt, _snap_file, PER_PAGE)
+
 	@app.get("/thumb/<path:p>")
 	def thumb(p):
 		"""A small preview for the gallery; snapshots never change, so the browser keeps it."""
@@ -242,10 +245,14 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 	@app.get("/api/gallery")
 	def gallery():
 		"""One page of a day's passes that still have pictures, newest first, corrected like the
-		list's rows. Filters: from <= hour < to, shown speed >= min, direction."""
+		list's rows. Filters: from <= hour < to, shown speed >= min, direction. With car=<id>, every
+		pass of that named car instead, on any day (hours don't apply). Each row says its car and
+		open flag (None when repeat cars are off)."""
 		a = request.args
+		car = a.get("car")
 		try:
-			day = date.fromisoformat(a.get("day", ""))
+			car_id = int(car) if car is not None else None
+			day = date.fromisoformat(a.get("day", "")) if car is None else None
 			lo, hi, least = int(a.get("from", 0)), int(a.get("to", 24)), int(a.get("min", 0))
 			page, per = int(a.get("page", 1)), int(a.get("per", PER_PAGE[0]))
 		except ValueError:
@@ -253,22 +260,30 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 		way = a.get("dir", "")
 		if not 0 <= lo < hi <= 24 or least < 0 or page < 1 or per not in PER_PAGE or way not in ("", *DIRECTIONS):
 			return jsonify(error="Bad gallery filter."), 400
+		cars = rt.cars if rt.cars is not None and rt.cars.available else None
+		if car_id is not None:  # a car's rows are already corrected: correcting again would be wrong
+			rows, shown, lo, hi = (cars.car_rows(car_id) if cars is not None else []), (lambda r: r), 0, 24
+		else:
+			rows, shown = rt.store.day_rows(day), rt.store.shown
 		unit, picked = rt.cfg.settings.unit, []
-		for row in rt.store.day_rows(day):
+		for row in rows:
 			if way and row.get("direction") != way:
 				continue
 			try:
 				hour = int(row["time"][11:13])
-				shown = rt.store.shown(row)
-				speed = display_speed(float(shown["speed_mps"]), unit)
+				out = shown(row)
+				speed = display_speed(float(out["speed_mps"]), unit)
 			except (KeyError, ValueError):
 				continue  # a damaged line
 			if lo <= hour < hi and speed >= least and _snap_file(row.get("snapshot") or "") is not None:
-				picked.append(shown)
+				picked.append(out)
 		picked.sort(key=lambda r: (r["time"], r["snapshot"]), reverse=True)
 		pages = max(1, -(-len(picked) // per))
 		page = min(page, pages)
-		return jsonify(rows=picked[(page - 1) * per:page * per], total=len(picked), page=page, pages=pages, per=per)
+		part = picked[(page - 1) * per:page * per]
+		labels = cars.labels([r["snapshot"] for r in part]) if cars is not None else {}
+		part = [{**r, **labels.get(r["snapshot"], {"car": None, "flag": None})} for r in part]
+		return jsonify(rows=part, total=len(picked), page=page, pages=pages, per=per)
 
 	@app.get("/view/<path:p>")
 	def view(p):

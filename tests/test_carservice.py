@@ -138,3 +138,12 @@ def test_similar_waits_until_the_search_set_is_built(tmp_path):
 	assert again.similar(S(0))["state"] == "waiting"
 	run_until_idle(again)
 	assert again.similar(S(0))["state"] == "ready"
+
+
+def test_a_cars_folder_it_cant_make_turns_repeat_cars_off(tmp_path, monkeypatch):
+	def refuse(path):
+		raise PermissionError(13, "Permission denied", str(path))
+	monkeypatch.setattr(carservice, "PrintIndex", refuse)
+	svc, client, _ = service(tmp_path, passes=1)
+	assert not svc.available and "can't be read" in svc.problem
+	assert svc.step() == "off" and client.calls == []

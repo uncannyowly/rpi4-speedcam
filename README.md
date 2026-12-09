@@ -52,6 +52,26 @@ window, a speed (all, over the limit, or 30 and up) and a direction.
 
 ![The Gallery filtered to Friday from 9 AM to 4 PM, 30 mph and up: a grid of passes from 30 to 39 mph, each with its thumbnail, time, weather, slowest and fastest half second, a diamond for how far over it was and a Print reminder link](docs/images/gallery.jpg)
 
+### Repeat cars
+
+Click a pass in the Gallery for a small window with the car up close, its speeds, direction,
+time and weather. **Find similar** lists look-alikes from every day that still has pictures,
+best match first. Tick the ones that really are that car and name it once ("blue FJ"). A tick
+can be undone, and nothing is ever deleted. The **Car** filter then shows every pass of that car
+across all days, and the **Repeat cars** list counts each named car's passes, speeding passes,
+fastest pass, last sighting and usual time and direction, most speeding passes first.
+
+A new pass that looks like a named car gets a "Looks like blue FJ?" tag, answered Yes or No with
+one click. Every answer helps. A named car searches with all of its passes at once, and once five
+cars have two or more passes each, the Pi also learns which differences between pictures come
+from the street (light, shadow, angle) rather than the car. It uses what it learned only when
+that finds your own confirmed passes better than before. The line under the list says how
+matching is doing, for example "Of your confirmed passes, 14 of 16 come up in the first 10
+look-alikes of their car. Flags: 9 of the last 10 were right."
+
+Matching goes by looks: plates are too small to read from the side. Names and matches stay on
+the Pi and never reach the public report.
+
 ### Pictures carry their numbers
 
 Click any pass for the full picture with its average speed (top left), max and min (top right),
@@ -338,6 +358,12 @@ After that, `journalctl -b -1` shows the log from before the last reboot.
 - The live view runs at up to 30 frames per second on the Pi itself, but each full-size frame is
   about 220 KB, so a browser elsewhere gets what the Wi-Fi allows: about 3 frames per second here,
   where the Pi's upload measured 8 to 9 Mbit/s on 5 GHz. Detection is not affected.
+- Memory-heavy work costs camera frames even on an idle core: a big copy loop on one core made
+  the camera drop over 1,300 frames in 30 seconds, while a CPU-only loop dropped none. So the
+  repeat cars' fingerprints (about a second each) are made only after the road has been empty for
+  2 seconds, one at a time, at the lowest priority and on one core, and a look-alike search waits
+  for an empty road too. The live page's `dropped_busy` counts frames dropped while a car was in
+  view.
 
 ## Files on the Pi
 
@@ -349,6 +375,8 @@ After that, `journalctl -b -1` shows the log from before the last reboot.
 | `~/speedcam/data/detections.csv` | Every logged pass, kept forever: time, speed (average), unit, speed_mps, direction, confidence, frames, snapshot, speed_min, speed_max, weather, temp, temp_unit, daypart, and bbox (the car's box in the snapshot: x y w h). |
 | `~/speedcam/data/snaps/YYYY-MM-DD/` | Clean snapshots, kept 30 days, speeders' 365 days. |
 | `~/speedcam/data/site/` | The built report, as uploaded. |
+| `~/speedcam/data/cars/cars.json` | Named cars: their passes, the look-alikes said not to be them, and the last 50 flag answers. |
+| `~/speedcam/data/cars/prints.sqlite` | Each pass's car fingerprint (512 bytes, kept after its picture ages out) and open flags. |
 | `~/speedcam/data/publish_status.json`, `publish.log` | The last publish result and the publish process's log. |
 | `~/.ssh/speedcam_publish` | The upload key (write-only into the web server's folder). |
 | `/usr/local/sbin/wifi-check`, `/etc/default/wifi-check` | The WiFi check and its network names. |
@@ -392,3 +420,8 @@ The design notes and implementation plans for each feature are in
 
 Fonts (Overpass, Overpass Mono and Doto) are bundled in `speedcam/static/fonts` under the SIL Open
 Font License.
+
+The car fingerprint model in `speedcam/models` is MobileNetV2 from the
+[ONNX model zoo](https://github.com/onnx/models), cut short to give features rather than labels,
+under the Apache License 2.0 (`speedcam/models/LICENSE-Apache-2.0.txt`). Where it came from and
+how it was cut and fitted is in [`speedcam/models/README.md`](speedcam/models/README.md).

@@ -3,7 +3,7 @@
 One thread in the camera service does it, one small step at a time, and only after the road has
 been empty for QUIET_S seconds: memory-heavy work costs the camera frames, and a car in view must
 never lose any. Each step does one of these:
-- refits the learning (carlearn) from scratch after Seth's answers, at most once a minute;
+- refits the learning (carlearn) from scratch after new answers, at most once a minute;
 - fingerprints one pass through the low-priority helper (carprints): passes the page asked for,
   then new passes, then older ones, newest first; a new fingerprint may raise a flag.
 Look-alike searches come from the web page's threads and wait for an empty road the same way.
@@ -31,7 +31,7 @@ from .rules import display_speed, is_confident, is_speeder
 QUIET_S = 2.0  # seconds with no object in view before background work runs
 SEARCH_WAIT_S = 3.0  # a search waits this long for an empty road, then says the road is busy
 RESULTS_MAX = 200  # look-alikes returned
-REFIT_EVERY_S = 60.0  # at most one refit a minute while Seth is answering
+REFIT_EVERY_S = 60.0  # at most one refit a minute while answers come in
 SCAN_EVERY_S = 30.0  # how often today's log is read for new passes
 TRIES = 2  # failures before a pass is set aside
 BACKOFF_S = (5, 30, 120, 600)  # waits before starting a helper that died again
@@ -120,7 +120,7 @@ class CarService(threading.Thread):
 			return
 		try:
 			self.index = PrintIndex(folder / "prints.sqlite")
-		except sqlite3.Error as e:
+		except (sqlite3.Error, OSError) as e:  # a folder it can't make, a broken file
 			self.problem = f"The fingerprint file {folder / 'prints.sqlite'} can't be read ({e}). Nothing was changed."
 			return
 		self.available = True
@@ -385,8 +385,8 @@ class CarService(threading.Thread):
 
 	@staticmethod
 	def _answers(street: Street, cars, vecs) -> list[tuple[float, bool]]:
-		"""Seth's answers as (score, right) for the flag threshold: every confirmed pass (flagged or
-		ticked) scored against its car's other passes is right; every pass he said isn't the car,
+		"""The answers as (score, right) for the flag threshold: every confirmed pass (flagged or
+		ticked) scored against its car's other passes is right; every pass answered as not the car,
 		scored against the car's passes, is wrong."""
 		answers = []
 		for c in cars:

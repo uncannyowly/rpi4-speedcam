@@ -2,15 +2,22 @@
 from __future__ import annotations
 
 import argparse
+import os
 import signal
 import socket
 import sys
 import threading
 from pathlib import Path
 
+# numpy's math in this process (the look-alike search) uses one core, before numpy loads: with
+# all four it competes with the camera for memory and the camera drops frames.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
 from werkzeug.serving import make_server
 
 from .camera import Camera, CameraBusyError
+from .carservice import CarService
 from .config import load_config
 from .jobs import Jobs, Nightly, locate_until_found
 from .loop import run_capture
@@ -29,6 +36,20 @@ def _lan_ip() -> str:
 			return s.getsockname()[0]
 	except OSError:
 		return "localhost"
+
+
+def start_cars(rt, data_dir: Path, factory=CarService):
+	"""Repeat cars run beside the camera. A problem with them is printed and never stops it; a
+	service that can't read its files still answers the page, to say why."""
+	try:
+		cars = factory(rt, data_dir)
+	except Exception as e:  # anything at all: the camera matters more
+		print(f"Repeat cars are off ({e}).", file=sys.stderr)
+		return None
+	if not cars.available:
+		print(cars.problem, file=sys.stderr)
+	cars.start()
+	return cars
 
 
 def main(argv=None) -> int:
@@ -72,6 +93,7 @@ def main(argv=None) -> int:
 		print(f"Port {args.port} is not available ({e.strerror}). Is the speed camera already running?", file=sys.stderr)
 		return 1
 	threading.Thread(target=server.serve_forever, daemon=True, name="web").start()
+	rt.cars = start_cars(rt, args.data)
 	print(f"Speed camera running: http://{_lan_ip()}:{args.port}/", flush=True)
 
 	for sig in (signal.SIGINT, signal.SIGTERM):
@@ -90,6 +112,8 @@ def main(argv=None) -> int:
 			code = 1
 			break
 	server.shutdown()
+	if rt.cars is not None:
+		rt.cars.stop()
 	return code
 
 

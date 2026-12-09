@@ -360,3 +360,12 @@ def test_pi_report_page_has_the_calendar(data, tmp_path):
 	assert '<a class="cal-nav" href="/report?start=2026-12-01&amp;end=2026-12-09"' in nov
 	assert nov.count('<a class="cal-nav"') == 1  # the log starts in November
 	assert 'popovertarget="day-2026-11-20"' in nov
+
+
+def test_the_public_site_never_has_car_names(data):
+	snap = sorted((data / "snaps").rglob("*.jpg"))[0].relative_to(data).as_posix()
+	(data / "cars").mkdir()
+	(data / "cars" / "cars.json").write_text(json.dumps({"version": 1, "next_id": 2, "cars": [
+		{"id": 1, "name": "zzblueFJzz", "passes": [snap], "dismissed": [], "flag_yes": []}]}))
+	site = build_site(data, cfg(), TODAY)
+	assert not any("zzblueFJzz" in f.read_text(errors="ignore") for f in site.rglob("*") if f.is_file())
