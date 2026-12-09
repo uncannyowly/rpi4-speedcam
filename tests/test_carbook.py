@@ -66,3 +66,13 @@ def test_version_counts_changes(tmp_path):
 	b.tick("a", name="FJ")
 	b.rename(b.car_of("a").id, "blue FJ")
 	assert b.version == 2
+
+
+def test_flag_answers_are_logged_in_order(tmp_path):
+	b = CarBook(tmp_path / "cars.json")
+	fj = b.tick("a", name="blue FJ")
+	truck = b.tick("b", name="red truck")
+	b.tick("c", car_id=fj.id, via_flag=True)
+	b.dismiss("d", truck.id)
+	b.tick("e", car_id=truck.id)  # a plain tick isn't a flag answer
+	assert CarBook(tmp_path / "cars.json").flag_log() == [True, False]

@@ -31,6 +31,10 @@ class PrintIndex:
 	def has(self, snapshot: str) -> bool:
 		return snapshot in self._names
 
+	def names(self) -> set[str]:
+		with self._lock:
+			return set(self._names)
+
 	@property
 	def count(self) -> int:
 		return len(self._names)

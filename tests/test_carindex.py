@@ -40,3 +40,9 @@ def test_a_damaged_row_is_skipped(tmp_path):
 	idx.add("a", vec(1))
 	sqlite3.connect(tmp_path / "p.sqlite").execute("INSERT INTO prints VALUES ('bad', x'00')").connection.commit()
 	assert PrintIndex(tmp_path / "p.sqlite").matrix()[0] == ["a"]
+
+
+def test_names_lists_printed_passes(tmp_path):
+	idx = PrintIndex(tmp_path / "p.sqlite")
+	idx.add("a", vec(1))
+	assert idx.names() == {"a"}

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 NAME_MAX = 40
+FLAG_LOG_MAX = 50  # flag answers kept for the progress line ("9 of the last 10 were right")
 
 
 class CarBookError(ValueError):
@@ -57,6 +58,7 @@ class CarBook:
 		self._cars: dict[int, dict] = {}
 		self._next_id = 1
 		self._owner: dict[str, int] = {}  # pass -> car id
+		self._flag_log: list[list] = []  # [pass, car id, right] for each flag answer, oldest first
 		self._load()
 
 	def _load(self) -> None:
@@ -90,6 +92,10 @@ class CarBook:
 				self._owner[s] = car["id"]
 			self._cars[car["id"]] = car
 			names.add(name.casefold())
+		log = data.get("flag_log", [])
+		if not isinstance(log, list) or not all(isinstance(e, list) and len(e) == 3 and isinstance(e[2], bool) for e in log):
+			raise CarBookError("flag_log isn't a list of answers")
+		self._flag_log = log[-FLAG_LOG_MAX:]
 		next_id = data.get("next_id", 1)
 		if not isinstance(next_id, int) or isinstance(next_id, bool):
 			raise CarBookError("next_id isn't a number")
@@ -98,7 +104,8 @@ class CarBook:
 	def _save(self) -> None:
 		self.path.parent.mkdir(parents=True, exist_ok=True)
 		data = {"version": 1, "next_id": self._next_id, "cars": [
-			{k: self._cars[i][k] for k in ("id", "name", "passes", "dismissed", "flag_yes")} for i in sorted(self._cars)]}
+			{k: self._cars[i][k] for k in ("id", "name", "passes", "dismissed", "flag_yes")} for i in sorted(self._cars)],
+			"flag_log": self._flag_log[-FLAG_LOG_MAX:]}
 		tmp = self.path.with_name(self.path.name + ".tmp")
 		tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False))
 		os.replace(tmp, self.path)
@@ -122,6 +129,11 @@ class CarBook:
 		with self._lock:
 			i = self._owner.get(snapshot)
 			return self._car(self._cars[i]) if i is not None else None
+
+	def flag_log(self) -> list[bool]:
+		"""Whether each flag answer said yes, oldest first (the last FLAG_LOG_MAX)."""
+		with self._lock:
+			return [e[2] for e in self._flag_log]
 
 	def _by_name(self, name: str) -> dict | None:
 		key = name.casefold()
@@ -164,6 +176,7 @@ class CarBook:
 					car["dismissed"].remove(s)
 				if via_flag and s == snapshot:
 					car["flag_yes"].append(s)
+					self._flag_log.append([s, car["id"], True])
 				changed = True
 			if changed:
 				self._save()
@@ -204,5 +217,6 @@ class CarBook:
 				raise CarBookError(f"This pass is in {car['name']}.")
 			if snapshot not in car["dismissed"]:
 				car["dismissed"].append(snapshot)
+				self._flag_log.append([snapshot, car["id"], False])
 				self._save()
 			return self._car(car)
