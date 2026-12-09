@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -20,15 +21,22 @@ class Runtime:
 		self.store = store
 		self.weather = weather  # WeatherPoller, or None when Home Assistant isn't set up
 		self.jobs = None  # Jobs (the report's publish process), set by __main__
+		self.cars = None  # CarService (repeat cars), set by __main__
+		self.road_busy_at = float("-inf")  # monotonic time of the newest frame with a tracked object
 		self.store.set_rules(cfg.settings)
 		self.store.set_corrections(factors(cfg.cal_checks))
-		self.status = {"fps": 0.0, "objects": 0, "dropped": 0}
+		self.status = {"fps": 0.0, "objects": 0, "dropped": 0, "dropped_busy": 0}
 		self._lock = threading.Lock()
 		self._frame = threading.Condition()
 		self._jpeg = b""
 		self._seq = 0
 		self._version = 0
 		self._subs: set[queue.Queue] = set()
+
+	def road_quiet(self, quiet_s: float, now: float | None = None) -> bool:
+		"""No object in view now, nor for the last quiet_s seconds: background work may run."""
+		now = time.monotonic() if now is None else now
+		return self.status.get("objects", 0) == 0 and now - self.road_busy_at >= quiet_s
 
 	@property
 	def config_version(self) -> int:

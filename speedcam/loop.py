@@ -105,7 +105,7 @@ def run_capture(rt: Runtime, frames: Iterable, stop: threading.Event, clock=time
 	encoder.start()
 	writer.start()
 	gate = RateGate(cfg.settings.stream_fps)
-	reason = "ended"
+	reason, busy = "ended", False
 	try:
 		for main, lores, t_ns in frames:
 			if stop.is_set():
@@ -119,11 +119,15 @@ def run_capture(rt: Runtime, frames: Iterable, stop: threading.Event, clock=time
 				cfg = new
 				pipeline.set_config(cfg)
 				gate.set_fps(cfg.settings.stream_fps)
-			stats.update(t_ns)
+			stats.update(t_ns, busy)
 			result = pipeline.process(main, lores, t_ns, datetime.now())
+			busy = bool(result.objects)
+			if busy:
+				rt.road_busy_at = clock()
 			for det in result.detections:
 				writer.submit(det, cfg.settings.unit)
-			rt.status = {"fps": round(stats.fps, 1), "objects": len(result.objects), "dropped": stats.dropped}
+			rt.status = {"fps": round(stats.fps, 1), "objects": len(result.objects), "dropped": stats.dropped,
+				"dropped_busy": stats.dropped_busy}
 			if gate.ready(clock()):
 				encoder.submit(main, cfg, result.objects)
 	finally:

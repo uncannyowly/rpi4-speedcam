@@ -36,6 +36,21 @@ def test_frame_stats_counts_dropped():
 	assert s.dropped == 2
 
 
+def test_frame_stats_counts_drops_while_a_car_is_in_view():
+	s = FrameStats(10)
+	s.update(0)
+	s.update(100_000_000, busy=True)
+	s.update(400_000_000, busy=True)  # 2 lost, car in view
+	s.update(700_000_000)  # 2 lost, road empty
+	assert s.dropped == 4 and s.dropped_busy == 2
+
+
+def test_capture_marks_the_road_busy(tmp_path):
+	rt = runtime(tmp_path)
+	run_capture(rt, make_frames([Obj(-100, 450, 500)], 190), threading.Event())
+	assert rt.road_busy_at > float("-inf") and rt.status["dropped_busy"] == 0
+
+
 def test_capture_loop_logs_and_publishes(tmp_path):
 	rt = runtime(tmp_path)
 	q = rt.subscribe()

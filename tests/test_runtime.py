@@ -60,3 +60,12 @@ def test_runtime_starts_with_the_saved_corrections(tmp_path):
 	store.add(det(second=1, track_id=1, mps=29 / 2.2369363), "mph")
 	rt = Runtime(Config(cal_checks=(CalCheck("2026-12-01", 25.0, 29.0, "mph", "L→R"),)), tmp_path / "config.json", store)
 	assert round(rt.store.summary(now=datetime(2026, 12, 3, 13, 0))["max_mps"] * 2.2369363, 1) == 25.0
+
+
+def test_road_quiet_needs_no_object_for_quiet_s(tmp_path):
+	rt = Runtime(Config(), tmp_path / "config.json", DetectionStore(tmp_path / "data"))
+	assert rt.road_quiet(2.0, now=100.0)
+	rt.road_busy_at = 99.0
+	assert not rt.road_quiet(2.0, now=100.0) and rt.road_quiet(2.0, now=101.0)
+	rt.status["objects"] = 1
+	assert not rt.road_quiet(2.0, now=500.0)
