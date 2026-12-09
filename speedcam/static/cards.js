@@ -35,11 +35,52 @@ function conditions(row) {
 	return parts.join(", ");
 }
 
-function detItem(row, isNew, src) { // src: a smaller picture (the gallery's previews)
+function remindable(row) { // 5 or more over: worth a printed reminder
+	const shown = toShown(Number(row.speed_mps));
+	return Boolean(cfg && row.confidence === "ok" && shown >= cfg.remind_at);
+}
+
+function onPlainClick(link, fn) { // a plain click runs fn; middle-click, modifier clicks and "open in new tab" still follow the link
+	link.addEventListener("click", (e) => {
+		if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		fn();
+	});
+}
+
+function passInfo(row) { // a pass's numbers as the cards show them
+	const info = el("div");
+	const line = el("div", "pass-line");
+	const shown = toShown(Number(row.speed_mps));
+	const dir = el("span", "dir", ARROWS[row.direction] || row.direction);
+	if (WAY_NAMES[row.direction]) dir.title = WAY_NAMES[row.direction];
+	line.append(el("span", "plate", shown), el("span", "unit", unitNow()), dir);
+	if (cfg && row.confidence === "ok" && shown > cfg.limit) {
+		const dia = el("span", "dia");
+		dia.title = `${shown - cfg.limit} over the limit`;
+		dia.append(el("i", "", `+${shown - cfg.limit}`));
+		line.append(dia);
+	}
+	info.append(line, el("div", "pass-when", fmtTime(row.time)));
+	const cond = conditions(row);
+	if (cond) info.append(el("div", "pass-cond", cond));
+	if (row.speed_min && row.speed_max) {
+		const range = el("div", "range", `min ${row.speed_min} · peak ${row.speed_max}`);
+		range.title = "Slowest and fastest half second of the pass; the big number is the average";
+		info.append(range);
+	}
+	if (row.confident === false) info.append(el("span", "tag", "low confidence")); // the report's rule, from the server
+	return info;
+}
+
+// src: a smaller picture (the gallery's previews). opts.onOpen: a plain click on the picture calls
+// it instead of opening the full picture. opts.extra: an element added to the card's text.
+function detItem(row, isNew, src, opts = {}) {
 	const li = el("li", isNew ? "new" : "");
 	const a = el("a", "thumb");
 	a.href = "/view/" + row.snapshot; // the picture with its speeds, time and weather in the corners
 	a.target = "_blank";
+	if (opts.onOpen) onPlainClick(a, () => opts.onOpen(row));
 	const im = el("img");
 	im.loading = "lazy";
 	im.alt = `Snapshot at ${row.speed} ${row.unit}`;
@@ -54,35 +95,15 @@ function detItem(row, isNew, src) { // src: a smaller picture (the gallery's pre
 		b.style.height = `${box[3] / H * 100}%`;
 		a.append(b);
 	}
-	const info = el("div");
-	const line = el("div", "pass-line");
-	const shown = toShown(Number(row.speed_mps));
-	const dir = el("span", "dir", ARROWS[row.direction] || row.direction);
-	if (WAY_NAMES[row.direction]) dir.title = WAY_NAMES[row.direction];
-	line.append(el("span", "plate", shown), el("span", "unit", unitNow()), dir);
-	let remind = null;
-	if (cfg && row.confidence === "ok" && shown > cfg.limit) {
-		const dia = el("span", "dia");
-		dia.title = `${shown - cfg.limit} over the limit`;
-		dia.append(el("i", "", `+${shown - cfg.limit}`));
-		line.append(dia);
-	}
-	if (cfg && row.confidence === "ok" && shown >= cfg.remind_at) { // 5 or more over: worth a printed reminder
-		remind = el("a", "remind", "Print reminder"); // a one-page Word file to hand to the driver
+	const info = passInfo(row);
+	if (opts.extra) info.append(opts.extra);
+	if (remindable(row)) {
+		const remind = el("a", "remind", "Print reminder"); // a one-page Word file to hand to the driver
 		remind.href = "/reminder/" + row.snapshot;
 		remind.download = ""; // the Pi names the file
 		remind.title = "Download a friendly speed reminder with this picture, to print and hand to the driver";
+		info.append(remind);
 	}
-	info.append(line, el("div", "pass-when", fmtTime(row.time)));
-	const cond = conditions(row);
-	if (cond) info.append(el("div", "pass-cond", cond));
-	if (row.speed_min && row.speed_max) {
-		const range = el("div", "range", `min ${row.speed_min} · peak ${row.speed_max}`);
-		range.title = "Slowest and fastest half second of the pass; the big number is the average";
-		info.append(range);
-	}
-	if (row.confident === false) info.append(el("span", "tag", "low confidence")); // the report's rule, from the server
-	if (remind) info.append(remind);
 	li.append(a, info);
 	return li;
 }

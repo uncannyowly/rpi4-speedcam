@@ -59,7 +59,9 @@ time and weather. **Find similar** lists look-alikes from every day that still h
 best match first. Tick the ones that really are that car and name it once ("blue FJ"). A tick
 can be undone, and nothing is ever deleted. The **Car** filter then shows every pass of that car
 across all days, and the **Repeat cars** list counts each named car's passes, speeding passes,
-fastest pass, last sighting and usual time and direction, most speeding passes first.
+fastest pass, last sighting and usual time and direction, most speeding passes first. Click a car
+in the list to see all its passes under its picture; **Find more like it** then searches with
+every pass of that car at once. The car being matched stays pinned above its look-alikes.
 
 A new pass that looks like a named car gets a "Looks like blue FJ?" tag, answered Yes or No with
 one click. Every answer helps. A named car searches with all of its passes at once, and once five

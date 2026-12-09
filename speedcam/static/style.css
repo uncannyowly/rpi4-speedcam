@@ -299,6 +299,39 @@ main.solo { grid-template-columns: minmax(0, 1fr); }
 .gal-pager button:disabled { opacity: .4; cursor: default; }
 @keyframes flash { from { background: rgba(242, 194, 0, .22); } to { background: transparent; } }
 
+/* ---------- repeat cars ---------- */
+.cars { min-width: 0; }
+.car-list { list-style: none; margin: 0; padding: 0 0 6px; display: flex; gap: 10px; overflow-x: auto; }
+.car-list > li.muted { font-size: 14px; }
+.car-row { display: grid; grid-template-columns: 112px 1fr; column-gap: 10px; align-content: start; width: 300px; height: 100%; padding: 8px; text-align: left; font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--muted); background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 8px; }
+.car-row .car-pic { grid-row: 1 / span 6; width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; background: #000; }
+.car-row > :not(.car-pic) { grid-column: 2; }
+.car-row strong { color: var(--text); font-size: 14px; font-weight: 800; }
+.car-progress { margin: 6px 0 0; font-size: 13px; }
+.car-progress:empty { display: none; }
+button.tag { font: 700 11px "Overpass", system-ui, sans-serif; background: none; padding: 1px 5px 0; border-width: 1px; border-radius: 4px; }
+button.car-tag { color: var(--accent); }
+.car-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; font-size: 13px; font-weight: 700; color: var(--yellow); }
+.car-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; padding: 10px 12px; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; }
+.car-bar-ref { flex: none; display: block; width: 192px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #000; border: 2px solid var(--yellow); }
+.car-bar-ref img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.car-bar-title { margin: 0; font-size: 16px; }
+@media (min-width: 601px) { /* the car being matched stays in view while scrolling its look-alikes */
+	.car-bar { position: sticky; top: 0; z-index: 2; box-shadow: 0 6px 14px rgba(0, 0, 0, .45); }
+}
+.car-msg { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--yellow); }
+.car-msg:empty { display: none; }
+.gallery-grid .thumb.crop { aspect-ratio: 16 / 9; align-self: start; }
+.same { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--text); cursor: pointer; }
+.same.other { color: var(--muted); font-weight: 400; cursor: default; }
+.car-win { width: min(520px, calc(100vw - 24px)); padding: 14px; color: var(--text); background: var(--panel); border: 2px solid var(--line); border-radius: 10px; }
+.car-win::backdrop { background: rgba(0, 0, 0, .65); }
+#car-win-pic { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #000; }
+.car-win-info { margin-top: 10px; }
+.car-win .car-msg { margin-top: 8px; }
+.car-tally { margin-top: 4px; font-size: 14px; font-weight: 800; color: var(--accent); }
+.car-win-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
 @media (prefers-reduced-motion: reduce) {
 	.rs-face.wobble, .rec, .radar-face.flash .radar-sub, .dets li.new { animation: none; }
 }

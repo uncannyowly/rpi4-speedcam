@@ -15,6 +15,11 @@
 <div class="lane" aria-hidden="true"></div>
 
 <main class="solo">
+	<section id="cars" class="cars" aria-labelledby="cars-h">
+		<h2 id="cars-h" class="sign-h">Repeat cars</h2>
+		<ol id="car-list" class="car-list"></ol>
+		<p id="car-progress" class="muted car-progress"></p>
+	</section>
 	<section id="gallery" class="gallery" aria-labelledby="gal-h">
 		<div class="gal-head">
 			<h2 id="gal-h" class="sign-h">Gallery</h2>
@@ -25,7 +30,17 @@
 				<label>Speed <select id="gal-speed"><option value="0">All speeds</option></select></label>
 				<label>Way <select id="gal-dir"><option value="">Both ways</option><option value="L→R">→ Eastbound</option><option value="R→L">← Westbound</option></select></label>
 				<label>Per page <select id="gal-per"><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
+				<label>Car <select id="gal-car"><option value="">Any car</option></select></label>
 			</div>
+		</div>
+		<div id="car-bar" class="car-bar" hidden>
+			<a id="car-bar-ref" class="car-bar-ref" target="_blank" title="The car you're matching: click for its details"><img id="car-bar-pic" alt="The car you're matching"></a>
+			<h3 id="car-bar-title" class="car-bar-title"></h3>
+			<label><span id="car-name-label">Same car as:</span> <input id="car-name" list="car-names" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Name this car"></label>
+			<datalist id="car-names"></datalist>
+			<button type="button" id="car-more" class="small primary" hidden>Find more like it</button>
+			<button type="button" id="car-back" class="small">Back to gallery</button>
+			<p id="car-msg" class="car-msg" role="status"></p>
 		</div>
 		<p id="gal-empty" class="muted" hidden>No pictures match.</p>
 		<ol id="gal-list" class="dets gallery-grid"></ol>
@@ -37,7 +52,21 @@
 	</section>
 </main>
 
+<dialog id="car-win" class="car-win" aria-label="The pass">
+	<img id="car-win-pic" alt="">
+	<div id="car-win-info" class="car-win-info"></div>
+	<p id="car-win-msg" class="car-msg" role="status"></p>
+	<div class="car-win-buttons">
+		<button type="button" id="car-win-find" class="primary">Find similar</button>
+		<a id="car-win-full" class="button" target="_blank">Full picture</a>
+		<a id="car-win-remind" class="button" download title="Download a friendly speed reminder with this picture, to print and hand to the driver">Print reminder</a>
+		<button type="button" id="car-win-not">Not this car</button>
+		<button type="button" id="car-win-close">Close</button>
+	</div>
+</dialog>
+
 <script src="/static/cards.js"></script>
 <script src="/static/gallery.js"></script>
+<script src="/static/cars.js"></script>
 </body>
 </html>

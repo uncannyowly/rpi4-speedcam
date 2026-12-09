@@ -1,7 +1,9 @@
 // Runs static/gallery.js in Node with a stand-in page and a fetch whose replies the script
 // below releases by hand, to see what the Gallery shows when a reply for an older filter
 // arrives after the reply for the newer one.
-// usage: node gallery_harness.mjs <path to gallery.js> <late-ok | late-error>
+// Also: car-mode (the request a named car's passes make) and waiting / waiting-left (a look-alike
+// search that isn't ready asks again after 2 s, unless the page moved on).
+// usage: node gallery_harness.mjs <path to gallery.js> <late-ok | late-error | car-mode | waiting | waiting-left>
 import fs from "node:fs";
 import vm from "node:vm";
 
@@ -55,16 +57,50 @@ async function settle() {
 	for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
 }
 
-vm.runInContext(fs.readFileSync(script, "utf8"), vm.createContext({
+const timers = []; // setTimeout, run by hand
+const ctx = vm.createContext({
 	$, fetch, Option, URLSearchParams, Date, cfg: null,
 	unitNow: () => "mph",
 	detItem: (row) => ({ snapshot: row.snapshot }),
-}));
+	setTimeout: (fn, ms) => timers.push({ fn, ms }),
+});
+vm.runInContext(fs.readFileSync(script, "utf8"), ctx);
 await settle();
 answer(take("/api/config"), { limit: 25, remind_at: 30 });
 await settle();
 answer(take("/api/gallery/days"), ["2026-12-04"]);
 await settle();
+
+if (scenario === "car-mode") {
+	answer(take("/api/gallery?"), { page: 1, pages: 1, total: 0, rows: [] });
+	await settle();
+	vm.runInContext("galleryShow({car: 3})", ctx);
+	await settle();
+	const req = take("/api/gallery?");
+	console.log(JSON.stringify({ url: req.url, off: ["gal-day", "gal-from", "gal-to"].map((id) => $(id).disabled) }));
+	process.exit(0);
+}
+if (scenario === "waiting" || scenario === "waiting-left") {
+	answer(take("/api/gallery?"), { page: 1, pages: 1, total: 0, rows: [] });
+	await settle();
+	vm.runInContext('galleryShow({similar: "snaps/2026-12-04/x.jpg"})', ctx);
+	await settle();
+	answer(take("/api/similar?"), { state: "waiting", missing: 3 });
+	await settle();
+	if (scenario === "waiting-left") {
+		vm.runInContext("galleryShow({})", ctx); // back to the gallery before the 2 s are up
+		await settle();
+	}
+	for (const t of timers) t.fn();
+	await settle();
+	console.log(JSON.stringify({
+		delays: timers.map((t) => t.ms),
+		again: requests.filter((r) => r.url.startsWith("/api/similar?")).length === 2,
+		cards: $("gal-list").children.length,
+	}));
+	process.exit(0);
+}
+
 const older = take("/api/gallery?"); // still on its way when the filter changes
 $("gal-speed").value = "30";
 $("gal-speed").fire("change");

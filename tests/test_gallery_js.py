@@ -30,3 +30,19 @@ def test_a_late_failure_for_an_older_filter_is_ignored():
 	shown = shown_after("late-error")
 	assert shown["cards"] == ["new.jpg"]
 	assert shown["count"] == "Page 1 of 1, 1 picture"
+
+
+def test_car_mode_asks_for_the_cars_passes_on_any_day():
+	shown = shown_after("car-mode")
+	assert shown["url"] == "/api/gallery?car=3&min=0&dir=&page=1&per=25"
+	assert shown["off"] == [True, True, True]  # Day, From and To don't apply
+
+
+def test_a_search_that_isnt_ready_asks_again_after_2_s():
+	shown = shown_after("waiting")
+	assert shown["delays"] == [2000] and shown["again"] is True and shown["cards"] == 0
+
+
+def test_a_search_left_behind_doesnt_ask_again():
+	shown = shown_after("waiting-left")
+	assert shown["again"] is False
