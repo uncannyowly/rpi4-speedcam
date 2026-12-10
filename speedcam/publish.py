@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -24,6 +25,7 @@ from .correction import factors
 from .render import render_report, too_dark, write_crop
 from .report import CalendarMonth, Pass, build_report, day_figures, read_passes
 from .stamp import STAMP_VERSION, stamp_lines
+from .removed import load_removed, purge_removed
 from .store import prune_snapshots
 from .weekly import last_full_week, render_weekly
 
@@ -134,6 +136,12 @@ def _first_day(csv_path: Path) -> date | None:
 	return None
 
 
+def _week_signature(cal_factors: dict[str, float], removed: frozenset[str]) -> str:
+	"""What the weekly images were drawn with: the corrections and the removed passes."""
+	return json.dumps({"factors": cal_factors, "removed": hashlib.sha1("\n".join(sorted(removed)).encode()).hexdigest()},
+		sort_keys=True)
+
+
 def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None = None) -> Path:
 	"""pages_end: last day on the 7- and 30-day pages (the nightly run uses yesterday, a whole
 	day; "now" uses today). The weekly image always follows `today`'s last full week."""
@@ -151,9 +159,12 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 		before = json.loads(state_path.read_text()).get("passes")
 	except (OSError, ValueError, AttributeError):
 		before = None
-	if isinstance(before, int) and len(passes) < before:
+	removed = load_removed(data_dir)
+	if isinstance(before, int) and len(passes) < before:  # every row counts here: removing a pass doesn't shrink the log
 		raise SiteError(f"The detection log has {len(passes)} passes, fewer than the {before} at the last build, so the "
 			f"site was left as it was. If that's expected (a restored log), delete data/{STATE}.")
+	logged = len(passes)
+	passes = [p for p in passes if p.snapshot not in removed]  # removed from the Gallery: off every page
 	crops = _Crops(data_dir, site, s.unit)
 	dark = _dark_check(data_dir)
 	generated = datetime.now()
@@ -192,7 +203,7 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 	# each image is drawn once, unless the calibration checks change: then every week is redrawn,
 	# because a new check re-corrects every pass (images from before checks carry no file: "{}")
 	drawn_with = data_dir / "week_corrections.json"  # kept off the public site
-	sig = json.dumps(factors(cfg.cal_checks), sort_keys=True)
+	sig = _week_signature(factors(cfg.cal_checks), removed)  # a removal redraws them too
 	redraw = (drawn_with.read_text() if drawn_with.exists() else "{}") != sig
 	todo = {label: monday} if not week_png.exists() or redraw else {}
 	if redraw:
@@ -218,7 +229,7 @@ def build_site(data_dir: Path, cfg: Config, today: date, pages_end: date | None 
 	for f in crops.img.glob("*.jpg") if crops.img.exists() else []:
 		if f.name not in crops.used:
 			f.unlink()
-	_write(state_path, json.dumps({"passes": len(passes)}))
+	_write(state_path, json.dumps({"passes": logged}))
 	return site
 
 
@@ -262,6 +273,7 @@ def run_job(data_dir: Path, config_path: Path, mode: str, today: date | None = N
 			s = cfg.settings
 			if mode == "nightly":
 				prune_snapshots(data_dir, s, datetime.now(), factors(cfg.cal_checks))
+				purge_removed(data_dir, datetime.now())  # removed pictures 30 days on
 			today = today or date.today()
 			# at 00:15 "today" is 15 minutes old; the nightly pages end on yesterday, a whole day
 			site = build_site(data_dir, cfg, today, today - timedelta(days=1) if mode == "nightly" else today)
@@ -312,7 +324,7 @@ def render_page(data_dir: Path, config_path: Path, start: date, end: date, today
 	month = end.replace(day=1)
 	log = data_dir / "detections.csv"
 	passes = read_passes(log, datetime.combine(min(start, month), time.min), datetime.combine(end + timedelta(days=1), time.min),
-		factors=factors(cfg.cal_checks))
+		factors=factors(cfg.cal_checks), removed=load_removed(data_dir))
 	dark = _dark_check(data_dir)
 	rep = build_report(passes, cfg.settings, start, end, dark)  # it counts only the days from start to end
 	first = _first_day(log)

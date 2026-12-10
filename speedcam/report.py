@@ -69,10 +69,11 @@ def pass_from_row(row: dict) -> Pass | None:
 
 
 def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[str] | None = None,
-		factors: dict[str, float] | None = None) -> list[Pass]:
+		factors: dict[str, float] | None = None, removed: frozenset[str] = frozenset()) -> list[Pass]:
 	"""Passes with start <= time < end, speeds corrected by `factors` (direction -> factor, from
 	the calibration checks). A damaged line is skipped; a missing log or a parse error that stops
-	the reader is added to `problems` (when given) so callers can refuse to act on a short read."""
+	the reader is added to `problems` (when given) so callers can refuse to act on a short read.
+	Passes whose snapshot is in `removed` (removed from the Gallery) are left out."""
 	csv_path = Path(csv_path)
 	if not csv_path.exists():
 		if problems is not None:
@@ -89,7 +90,7 @@ def read_passes(csv_path: Path, start: datetime, end: datetime, problems: list[s
 				if not lo <= t[:19] < hi:
 					continue
 				p = _parse(row, factors)
-				if p is not None and start <= p.time < end:
+				if p is not None and start <= p.time < end and p.snapshot not in removed:
 					out.append(p)
 		except csv.Error as e:
 			if problems is not None:

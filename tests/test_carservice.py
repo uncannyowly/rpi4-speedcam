@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -147,3 +148,27 @@ def test_a_cars_folder_it_cant_make_turns_repeat_cars_off(tmp_path, monkeypatch)
 	svc, client, _ = service(tmp_path, passes=1)
 	assert not svc.available and "can't be read" in svc.problem
 	assert svc.step() == "off" and client.calls == []
+
+
+def test_a_removed_pass_leaves_its_car_and_comes_back(tmp_path):
+	svc, _, _ = printed_service(tmp_path, passes=3)
+	fj = svc.tick(S(1), name="blue FJ", query=S(0))
+	svc.tick(S(2), car_id=fj.id)
+	count = lambda: (svc.repeat_cars()["cars"][0]["passes"], len(svc.car_rows(fj.id)))
+	assert count() == (3, 3)
+	svc.rt.store.remove(S(2))
+	assert count() == (2, 2)
+	svc.rt.store.restore(S(2))
+	assert count() == (3, 3)
+
+
+def test_a_cars_search_leaves_its_removed_passes_out(tmp_path):
+	e = np.eye(128, dtype=np.float32)
+	vectors = {Path(S(0)).name: e[0], Path(S(1)).name: e[1], Path(S(2)).name: 0.95 * e[1] + 0.31 * e[2],
+		Path(S(3)).name: 0.8 * e[0] + 0.6 * e[3]}
+	svc, _, _ = printed_service(tmp_path, passes=4, vectors=vectors)
+	svc.tick(S(1), name="blue FJ", query=S(0))
+	first = lambda: svc.similar(S(0))["rows"][0]["snapshot"]
+	assert first() == S(2)  # close to the car's other pass
+	svc.rt.store.remove(S(1))
+	assert first() == S(3)  # only the searched pass is left to search with

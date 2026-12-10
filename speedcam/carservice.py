@@ -461,7 +461,8 @@ class CarService(threading.Thread):
 			time.sleep(0.1)
 		with self.lock:
 			car = self.book.car_of(snapshot)
-			refs = self.index.vectors(car.passes if car is not None else [snapshot])
+			kept = [s for s in car.passes if not self.rt.store.is_removed(s)] if car is not None else []
+			refs = self.index.vectors(kept or [snapshot])  # a removed pass no longer speaks for its car
 			skip = set(car.passes) | set(car.dismissed) if car is not None else {snapshot}
 			scores = best_match(apply(self.street.T, np.stack(list(refs.values()))), self._rows.m)
 			names = self._names
@@ -513,7 +514,8 @@ class CarService(threading.Thread):
 					pass
 			fast = [display_speed(mps, s.unit) for ok, mps in speeds if ok]
 			hours = [int(r["time"][11:13]) for r in rows if r.get("time", "")[11:13].isdigit()]
-			out.append({"id": car.id, "name": car.name, "passes": len(car.passes),
+			kept = sum(1 for p in car.passes if not self.rt.store.is_removed(p))  # removed passes leave the tally
+			out.append({"id": car.id, "name": car.name, "passes": kept,
 				"speeding": sum(1 for ok, mps in speeds if ok and is_speeder(mps, s)),
 				"fastest": max(fast) if fast else None,
 				"last_seen": rows[0]["time"] if rows else None,

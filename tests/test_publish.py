@@ -369,3 +369,48 @@ def test_the_public_site_never_has_car_names(data):
 		{"id": 1, "name": "zzblueFJzz", "passes": [snap], "dismissed": [], "flag_yes": []}]}))
 	site = build_site(data, cfg(), TODAY)
 	assert not any("zzblueFJzz" in f.read_text(errors="ignore") for f in site.rglob("*") if f.is_file())
+
+
+# ---------- removed passes ----------
+
+def _dec8(page):
+	return _card(_cal(page), "2026-12-08")
+
+
+def test_removed_passes_leave_the_site_without_tripping_the_guard(data, tmp_path):
+	cfgp, _ = first_build(data, tmp_path)
+	month = data / "site" / "month" / "2026-12.html"
+	assert "2 vehicles" in _dec8(month)
+	DetectionStore(data).remove(_snapshot_at(data, "2026-12-08T09"), now=datetime(2026, 12, 9, 8))
+	result = run_job(data, cfgp, "nightly", today=TODAY, run=lambda *a, **k: None)
+	assert result["ok"], result
+	assert "1 vehicle," in _dec8(month)
+	assert json.loads((data / "site_state.json").read_text())["passes"] == 5  # the log's rows, removed ones too
+
+
+def test_a_removal_redraws_the_weekly_images(data):
+	site = data / "site"
+	build_site(data, cfg(), TODAY)  # draws 2026-W49 (Nov 30 to Dec 6: the Dec 1 and Dec 2 passes)
+	before = (site / "week" / "2026-W49.png").read_bytes()
+	DetectionStore(data).remove(_snapshot_at(data, "2026-12-01"), now=datetime(2026, 12, 9, 8))
+	build_site(data, cfg(), TODAY)
+	assert (site / "week" / "2026-W49.png").read_bytes() != before
+
+
+def test_nightly_purges_old_removed_pictures(data, tmp_path):
+	from datetime import timedelta
+	store = DetectionStore(data)
+	old, recent = _snapshot_at(data, "2026-12-01"), _snapshot_at(data, "2026-12-02")
+	store.remove(old, now=datetime.now() - timedelta(days=31))
+	store.remove(recent, now=datetime.now() - timedelta(days=2))
+	run_job(data, config_file(tmp_path), "nightly", today=TODAY, run=lambda *a, **k: None)
+	assert not (data / "removed" / old).exists() and (data / "removed" / recent).exists()
+	assert DetectionStore(data).is_removed(old)
+
+
+def test_pi_report_page_leaves_removed_out(data, tmp_path):
+	cfgp = config_file(tmp_path)
+	page = lambda: render_page(data, cfgp, date(2026, 12, 3), date(2026, 12, 8), today=TODAY)
+	assert "2 vehicles" in _dec8(page())
+	DetectionStore(data).remove(_snapshot_at(data, "2026-12-08T09"), now=datetime(2026, 12, 9, 8))
+	assert "1 vehicle," in _dec8(page())

@@ -217,3 +217,11 @@ def test_dark_check_stops_once_the_list_is_full():
 		dark=lambda x: asked.append(x) or x.mps > 28.5 * MPH)
 	assert [round(x.mps / MPH) for x in rep.worst] == [28, 27, 26, 25, 24, 23]
 	assert rep.worst_dark == 1 and len(asked) == 7  # the slower four are never looked at
+
+
+def test_read_passes_skips_removed(tmp_path):
+	path = tmp_path / "detections.csv"
+	rows = [{**row(f"2026-12-01T1{h}:00:00"), "snapshot": f"snaps/2026-12-01/1{h}0000_000000_{h}.jpg"} for h in range(3)]
+	write_csv(path, rows)
+	got = read_passes(path, datetime(2026, 12, 1), datetime(2026, 12, 2), removed=frozenset({rows[1]["snapshot"]}))
+	assert [x.time.hour for x in got] == [10, 12]
