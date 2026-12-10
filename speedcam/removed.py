@@ -23,6 +23,12 @@ def valid_snapshot(s: object) -> bool:
 	return isinstance(s, str) and _SNAPSHOT.fullmatch(s) is not None and ".." not in s
 
 
+NOT_IN_GALLERY = "That pass isn't in the gallery."
+ALREADY_REMOVED = "That pass is already removed."
+NOT_REMOVED = "That pass isn't removed."
+DELETED_FOR_GOOD = "That picture was deleted for good."
+
+
 class PassNotFound(LookupError):
 	"""The pass or its picture isn't there; str() is the page's message."""
 

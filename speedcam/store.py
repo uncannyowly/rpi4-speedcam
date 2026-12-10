@@ -16,6 +16,8 @@ from pathlib import Path
 from .config import DIRECTIONS, Settings
 from .correction import correct_row, factor
 from .geometry import MPS_TO
+from .removed import (ALREADY_REMOVED, DELETED_FOR_GOOD, NOT_IN_GALLERY, NOT_REMOVED, REMOVED_DIR, PassNotFound,
+	RemoveConflict, RemovedList, valid_snapshot)
 from .rules import is_confident, is_speeder, is_vehicle
 
 def system_boot_time(stat_path="/proc/stat") -> datetime:
@@ -44,6 +46,7 @@ class _Pass:
 	hi: float  # fastest half second, m/s
 	confident: bool
 	direction: str  # the correction is per direction, applied when the signs are worked out
+	snapshot: str = ""  # so a removed pass can be left out when the signs are worked out
 
 
 def _parse(row: dict, lo: float | None = None, hi: float | None = None) -> _Pass | None:
@@ -59,7 +62,7 @@ def _parse(row: dict, lo: float | None = None, hi: float | None = None) -> _Pass
 			hi = float(row["speed_max"]) / k if row.get("speed_max") and k else mps
 	except (KeyError, TypeError, ValueError):
 		return None  # a damaged CSV line doesn't stop the camera
-	return _Pass(t, mps, lo, hi, is_confident(row), row.get("direction") or "")
+	return _Pass(t, mps, lo, hi, is_confident(row), row.get("direction") or "", row.get("snapshot") or "")
 
 
 class DetectionStore:
@@ -74,6 +77,8 @@ class DetectionStore:
 			self._list_cleared_at = ""
 		(self.data_dir / "snaps").mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
+		self._remove_lock = threading.Lock()  # one Remove or Undo at a time (a double click, two tabs)
+		self.removed = RemovedList(self.data_dir)  # left out whenever the log is read; the log keeps them
 		self._recent: deque[dict] = deque(maxlen=RECENT_MAX)
 		self._rules = Settings()
 		self._factors: dict[str, float] = {}  # direction -> speed correction (the Runtime keeps this current)
@@ -185,7 +190,8 @@ class DetectionStore:
 			return hidden
 
 	def _visible(self) -> list[dict]:
-		return [r for r in self._recent if r.get("time", "") > self._list_cleared_at]
+		removed = self.removed.snapshots()
+		return [r for r in self._recent if r.get("time", "") > self._list_cleared_at and r.get("snapshot") not in removed]
 
 	def set_rules(self, settings: Settings) -> None:
 		"""Speed limit and report floor for the signs and counters (the Runtime keeps this current)."""
@@ -214,11 +220,13 @@ class DetectionStore:
 		self._days: dict[date, list[_Pass]] = {}  # recent days, for the signs
 		self._boot_mps = array("d")  # raw speed of every pass logged since the Pi booted
 		self._boot_dir = array("b")  # and its direction: 1 + index in DIRECTIONS, 0 if unknown
+		self._boot_snap: list[str] = []  # and its snapshot, so removed passes drop out of the count
 
 	def _count_since_boot(self, p: _Pass) -> None:
 		if p.time >= self.boot_time:
 			self._boot_mps.append(p.mps)
 			self._boot_dir.append(DIRECTIONS.index(p.direction) + 1 if p.direction in DIRECTIONS else 0)
+			self._boot_snap.append(p.snapshot)
 
 	def summary(self, now: datetime | None = None) -> dict:
 		"""Today's average, slowest and top speed (m/s) over confident vehicles, today's speeders,
@@ -230,12 +238,14 @@ class DetectionStore:
 			s = self._rules
 			for d in [d for d in self._days if (now.date() - d).days > 1]:
 				del self._days[d]  # keep memory flat; yesterday stays in case the clock steps back
-			today = [(p, self._mps(p)) for p in self._days.get(now.date(), [])]  # corrected speeds
+			removed = self.removed.snapshots()
+			today = [(p, self._mps(p)) for p in self._days.get(now.date(), []) if p.snapshot not in removed]  # corrected
 			vehicles = [(p, m) for p, m in today if is_vehicle(m, s)]
 			confident = [m for p, m in vehicles if p.confident]
 			speeders = sum(1 for m in confident if is_speeder(m, s))
 			ks = (1.0,) + tuple(factor(d, self._factors) for d in DIRECTIONS)
-			since_boot = sum(1 for m, d in zip(self._boot_mps, self._boot_dir) if m * ks[d] >= s.report_floor_mps)
+			since_boot = sum(1 for m, d, snap in zip(self._boot_mps, self._boot_dir, self._boot_snap)
+				if m * ks[d] >= s.report_floor_mps and snap not in removed)
 			return {
 				"count": len(confident),
 				"avg_mps": r(sum(confident) / len(confident)) if confident else None,
@@ -290,11 +300,15 @@ class DetectionStore:
 		except OSError:
 			return []
 		lines = [line for line in chunk.splitlines(True) if line.startswith(prefix)]  # other days' lines between
-		return [dict(zip(header, fields)) for fields in csv.reader(lines) if len(fields) == len(header)]
+		removed = self.removed.snapshots()
+		return [row for fields in csv.reader(lines) if len(fields) == len(header)
+			and (row := dict(zip(header, fields))).get("snapshot") not in removed]
 
 	def find(self, snapshot: str) -> dict | None:
 		"""The logged row for a snapshot, corrected like the page's rows: from the recent passes,
-		else from its day in the log (the day is the snapshot's folder)."""
+		else from its day in the log (the day is the snapshot's folder). None for a removed pass."""
+		if self.removed.has(snapshot):
+			return None
 		with self._lock:
 			row = next((r for r in reversed(self._recent) if r.get("snapshot") == snapshot), None)
 			if row is not None:
@@ -305,6 +319,40 @@ class DetectionStore:
 			return None
 		row = next((r for r in reversed(self.day_rows(day)) if r.get("snapshot") == snapshot), None)
 		return None if row is None else self.shown(row)
+
+	def is_removed(self, snapshot: str) -> bool:
+		return self.removed.has(snapshot)
+
+	def remove(self, snapshot: str, now: datetime | None = None) -> dict:
+		"""Take a pass out of the gallery, the list, the signs and the reports: list it, then move its
+		picture to data/removed/ (a crash in between leaves it hidden, and Undo still works). The log
+		keeps its row. Returns the pass as the page showed it."""
+		with self._remove_lock:
+			if self.removed.has(snapshot):
+				raise RemoveConflict(ALREADY_REMOVED)
+			row = self.find(snapshot) if valid_snapshot(snapshot) else None
+			picture = self.data_dir / snapshot if row is not None else None
+			if picture is None or not picture.is_file():
+				raise PassNotFound(NOT_IN_GALLERY)
+			self.removed.add(snapshot, now or datetime.now())
+			target = self.data_dir / REMOVED_DIR / snapshot
+			target.parent.mkdir(parents=True, exist_ok=True)
+			os.replace(picture, target)
+			return row
+
+	def restore(self, snapshot: str) -> dict:
+		"""Undo a removal: the picture goes back to snaps/, then the pass leaves the list."""
+		with self._remove_lock:
+			if not valid_snapshot(snapshot) or not self.removed.has(snapshot):
+				raise RemoveConflict(NOT_REMOVED)
+			picture, kept = self.data_dir / snapshot, self.data_dir / REMOVED_DIR / snapshot
+			if kept.is_file():
+				picture.parent.mkdir(parents=True, exist_ok=True)
+				os.replace(kept, picture)
+			elif not picture.is_file():
+				raise PassNotFound(DELETED_FOR_GOOD)
+			self.removed.discard(snapshot)
+		return self.find(snapshot) or {"snapshot": snapshot}
 
 	def recent(self, n: int = 20, confident_only: bool = False) -> list[dict]:
 		"""The newest n passes in the list, newest first; confident_only leaves out passes whose

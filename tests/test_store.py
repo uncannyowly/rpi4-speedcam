@@ -479,3 +479,92 @@ def test_recent_can_leave_out_low_confidence(tmp_path):
 	assert [r["confident"] for r in store.recent(10)] == [False, True, False]  # newest first; the report's rule
 	assert [r["time"] for r in store.recent(10, confident_only=True)] == [rows[1]["time"]]
 	assert len(store.recent(1, confident_only=True)) == 1  # n counts the passes kept, not the ones looked at
+
+
+# ---------- removing a pass ----------
+
+from speedcam.removed import PassNotFound, RemoveConflict  # noqa: E402
+
+BOOT = datetime(2026, 12, 3, 6, 0)
+DAY = date(2026, 12, 3)
+
+
+def three(tmp_path):
+	store = DetectionStore(tmp_path, boot_time=BOOT)
+	rows = [store.add(det(second=s, track_id=s, mps=5.0 + s), "mph") for s in range(3)]
+	return store, [r["snapshot"] for r in rows]
+
+
+def seen(store):
+	"""Everywhere a pass shows: the list, the day's rows, find(), today's signs, since boot."""
+	s = store.summary(now=NOW)
+	return ([r["snapshot"] for r in store.recent()], [r["snapshot"] for r in store.day_rows(DAY)],
+		s["today_vehicles"], s["count"], s["since_boot"])
+
+
+def test_remove_hides_a_pass_everywhere(tmp_path):
+	store, snaps = three(tmp_path)
+	row = store.remove(snaps[1], now=NOW)
+	assert row["snapshot"] == snaps[1]
+	assert seen(store) == ([snaps[2], snaps[0]], [snaps[0], snaps[2]], 2, 2, 2)
+	assert store.find(snaps[1]) is None and store.is_removed(snaps[1])
+	assert summary_max(store) == 7.0  # today's TOP sign is the fastest pass left
+	assert (tmp_path / "removed" / snaps[1]).is_file() and not (tmp_path / snaps[1]).exists()
+
+
+def summary_max(store):
+	return store.summary(now=NOW)["max_mps"]
+
+
+def test_restore_brings_it_back(tmp_path):
+	store, snaps = three(tmp_path)
+	before = seen(store)
+	store.remove(snaps[1], now=NOW)
+	assert store.restore(snaps[1])["snapshot"] == snaps[1]
+	assert seen(store) == before and store.find(snaps[1]) is not None and not store.is_removed(snaps[1])
+	assert (tmp_path / snaps[1]).is_file() and not (tmp_path / "removed" / snaps[1]).exists()
+
+
+def test_removal_survives_a_restart(tmp_path):
+	store, snaps = three(tmp_path)
+	store.remove(snaps[2], now=NOW)
+	again = DetectionStore(tmp_path, boot_time=BOOT)
+	assert seen(again) == ([snaps[1], snaps[0]], [snaps[0], snaps[1]], 2, 2, 2)
+	assert summary_max(again) == 6.0
+
+
+def test_remove_twice_and_restore_unremoved_conflict(tmp_path):
+	store, snaps = three(tmp_path)
+	store.remove(snaps[0], now=NOW)
+	with pytest.raises(RemoveConflict, match="That pass is already removed."):
+		store.remove(snaps[0], now=NOW)
+	with pytest.raises(RemoveConflict, match="That pass isn't removed."):
+		store.restore(snaps[1])
+
+
+def test_remove_refuses_unknown_and_unsafe_names(tmp_path):
+	store, snaps = three(tmp_path)
+	(tmp_path / "config.json").write_text("{}")
+	(tmp_path / snaps[2]).unlink()  # a logged pass whose picture is gone
+	for bad in ("snaps/../config.json", "snaps/2026-12-03/235959_000000_9.jpg", snaps[2], 7):
+		with pytest.raises(PassNotFound, match="That pass isn't in the gallery."):
+			store.remove(bad, now=NOW)
+	assert store.removed.snapshots() == frozenset() and not (tmp_path / "removed").exists()
+	assert (tmp_path / "config.json").exists()
+
+
+def test_listed_but_not_moved_stays_hidden_and_restores(tmp_path):
+	store, snaps = three(tmp_path)
+	store.removed.add(snaps[0], NOW)  # a crash between listing it and moving its picture
+	assert snaps[0] not in [r["snapshot"] for r in store.day_rows(DAY)]
+	store.restore(snaps[0])
+	assert (tmp_path / snaps[0]).is_file() and snaps[0] in [r["snapshot"] for r in store.day_rows(DAY)]
+
+
+def test_restore_after_purge_says_deleted_for_good(tmp_path):
+	store, snaps = three(tmp_path)
+	store.remove(snaps[0], now=NOW)
+	(tmp_path / "removed" / snaps[0]).unlink()
+	with pytest.raises(PassNotFound, match="That picture was deleted for good."):
+		store.restore(snaps[0])
+	assert store.is_removed(snaps[0])
