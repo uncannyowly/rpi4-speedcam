@@ -1,6 +1,6 @@
 # Remove passes from the Gallery: design
 
-Date: 2026-12-10. Status: waiting for Seth's approval.
+Date: 2026-12-10. Status: approved by Seth on 2026-12-10.
 
 ## Intent
 
