@@ -331,6 +331,9 @@ button.car-tag { color: var(--accent); }
 .car-win .car-msg { margin-top: 8px; }
 .car-tally { margin-top: 4px; font-size: 14px; font-weight: 800; color: var(--accent); }
 .car-win-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.remove-btn { display: block; margin-top: 6px; color: var(--muted); }
+.remove-btn:hover { color: #ff8a80; border-color: #8e2b25; }
+.gallery-grid li.removed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 14px; border-style: dashed; }
 
 @media (prefers-reduced-motion: reduce) {
 	.rs-face.wobble, .rec, .radar-face.flash .radar-sub, .dets li.new { animation: none; }

@@ -11,7 +11,7 @@ NEW_IDS = {
 GALLERY_IDS = {"gallery", "gal-day", "gal-from", "gal-to", "gal-speed", "gal-dir", "gal-per", "gal-list", "gal-empty", "gal-prev",
 	"gal-next", "gal-count", "gal-car", "cars", "car-list", "car-progress", "car-win", "car-win-pic", "car-win-info", "car-win-find",
 	"car-win-full", "car-win-remind", "car-win-not", "car-win-close", "car-bar", "car-bar-title", "car-name", "car-names", "car-back",
-	"car-msg", "car-bar-ref", "car-bar-pic", "car-more", "car-name-label"}
+	"car-msg", "car-bar-ref", "car-bar-pic", "car-more", "car-name-label", "car-win-remove"}
 
 
 def page_ids(page: str = "index.html") -> set[str]:
@@ -26,6 +26,7 @@ def test_every_id_the_script_uses_is_on_the_page():
 	assert script_ids("app.js") - page_ids() == set()
 	assert script_ids("gallery.js") - page_ids("gallery.html") == set()
 	assert script_ids("cars.js") - page_ids("gallery.html") == set()
+	assert script_ids("remove.js") - page_ids("gallery.html") == set()
 	assert script_ids("cards.js") - (page_ids() & page_ids("gallery.html")) == set()  # shared by both pages
 
 
@@ -41,13 +42,13 @@ def test_no_outside_font_requests():
 
 
 def test_no_em_dash_in_page_copy():
-	for name in ("index.html", "app.js", "report-page.js", "gallery.html", "gallery.js", "cards.js", "cars.js"):
+	for name in ("index.html", "app.js", "report-page.js", "gallery.html", "gallery.js", "cards.js", "cars.js", "remove.js"):
 		assert "—" not in (STATIC / name).read_text(), name
 
 
 def test_names_are_never_html():
 	"""Car names are typed on the page: they only ever reach it as text."""
-	for name in ("cars.js", "cards.js"):
+	for name in ("cars.js", "cards.js", "remove.js"):
 		js = (STATIC / name).read_text()
 		for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
 			assert bad not in js, (name, bad)
@@ -55,7 +56,16 @@ def test_names_are_never_html():
 
 def test_the_cars_script_loads_after_the_gallery_script():
 	gallery = (STATIC / "gallery.html").read_text()
-	assert gallery.index('src="/static/gallery.js"') < gallery.index('src="/static/cars.js"')
+	order = [gallery.index(f'src="/static/{name}"') for name in ("cards.js", "gallery.js", "remove.js", "cars.js")]
+	assert order == sorted(order)
+
+
+def test_the_window_offers_remove_before_close_with_the_cards_tooltip():
+	gallery, js = (STATIC / "gallery.html").read_text(), (STATIC / "remove.js").read_text()
+	button = re.search(r'<button type="button" id="car-win-remove" title="([^"]+)">Remove</button>', gallery)
+	assert button and gallery.index('id="car-win-remove"') < gallery.index('id="car-win-close"')
+	assert f'const REMOVE_TIP = "{button.group(1)}";' in js
+	assert button.group(1) == "Takes this pass out of the gallery, counts and report. The picture is deleted for good after 30 days."
 
 
 def test_report_led_numbers_are_legible():

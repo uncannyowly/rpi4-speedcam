@@ -50,6 +50,11 @@ Each Monday the report also draws a summary image of the week before, sized for 
 Every pass that still has its picture, 25, 50 or 100 to a page, newest first. Pick a day, a time
 window, a speed (all, over the limit, or 30 and up) and a direction.
 
+**Remove**, on a card or in a pass's window, takes that one pass out of the gallery, the counts
+and the report (a night picture with nothing to see, say). The card shrinks to "Removed: 38 mph
+at 12:55 PM." with **Undo** until the page reloads. The picture is kept out of sight for 30 days,
+then deleted for good; the log keeps the pass's line either way.
+
 ![The Gallery filtered to Friday from 9 AM to 4 PM, 30 mph and up: a grid of passes from 30 to 39 mph, each with its thumbnail, time, weather, slowest and fastest half second, a diamond for how far over it was and a Print reminder link](docs/images/gallery.jpg)
 
 ### Repeat cars
@@ -57,7 +62,7 @@ window, a speed (all, over the limit, or 30 and up) and a direction.
 Click a pass in the Gallery for a small window with the car up close, its speeds, direction,
 time and weather. **Find similar** lists look-alikes from every day that still has pictures,
 best match first. Tick the ones that really are that car and name it once ("blue FJ"). A tick
-can be undone, and nothing is ever deleted. The **Car** filter then shows every pass of that car
+can be undone, and ticking never deletes anything. The **Car** filter then shows every pass of that car
 across all days, and the **Repeat cars** list counts each named car's passes, speeding passes,
 fastest pass, last sighting and usual time and direction, most speeding passes first. Click a car
 in the list to see all its passes under its picture; **Find more like it** then searches with
@@ -378,6 +383,8 @@ After that, `journalctl -b -1` shows the log from before the last reboot.
 | `~/speedcam/data/snaps/YYYY-MM-DD/` | Clean snapshots, kept 30 days, speeders' 365 days. |
 | `~/speedcam/data/site/` | The built report, as uploaded. |
 | `~/speedcam/data/cars/cars.json` | Named cars: their passes, the look-alikes said not to be them, and the last 50 flag answers. |
+| `~/speedcam/data/removed.json` | Passes removed in the Gallery, and when. The log keeps their lines; every count, list and report leaves them out. |
+| `~/speedcam/data/removed/snaps/YYYY-MM-DD/` | Removed passes' pictures, kept 30 days so Undo can bring them back, then deleted. |
 | `~/speedcam/data/cars/prints.sqlite` | Each pass's car fingerprint (512 bytes, kept after its picture ages out) and open flags. |
 | `~/speedcam/data/publish_status.json`, `publish.log` | The last publish result and the publish process's log. |
 | `~/.ssh/speedcam_publish` | The upload key (write-only into the web server's folder). |

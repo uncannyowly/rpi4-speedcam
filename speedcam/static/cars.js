@@ -1,8 +1,8 @@
 "use strict";
 // Repeat cars on the Gallery page: the pass window, look-alikes with their Same car boxes, flags on
 // the cards, the Car filter and the Repeat cars list. Loaded after gallery.js, which finds
-// galleryCard and galleryLoaded on globalThis. Car names are typed on this page, so they only ever
-// reach it as text.
+// galleryCard and galleryLoaded on globalThis, and after remove.js, whose Remove button every card
+// carries. Car names are typed on this page, so they only ever reach it as text.
 
 const cars = {
 	list: [], // the named cars from /api/cars, as the list shows them
@@ -176,9 +176,13 @@ function lookAlikeCard(row) {
 	return li;
 }
 
-function galleryCard(row, mode) { // gallery.js asks for each card
-	if (mode.similar) return lookAlikeCard(row);
-	return detItem(row, false, "/thumb/" + row.snapshot, { onOpen: openWindow, extra: row.car ? carTag(row.car) : row.flag ? flagQuestion(row) : null });
+function galleryCard(row, mode) { // gallery.js asks for each card; a pass removed on this page view stays a placeholder
+	if (removedNow.has(row.snapshot)) return removedCard(row);
+	const li = mode.similar ? lookAlikeCard(row)
+		: detItem(row, false, "/thumb/" + row.snapshot, { onOpen: openWindow, extra: row.car ? carTag(row.car) : row.flag ? flagQuestion(row) : null });
+	li.dataset.snapshot = row.snapshot;
+	li.lastChild.append(removeButton(row)); // under the card's text
+	return li;
 }
 
 function redrawCards() {
@@ -229,6 +233,7 @@ function drawWindow() {
 	$("car-win-remind").href = "/reminder/" + row.snapshot;
 	$("car-win-remind").hidden = !remindable(row);
 	$("car-win-not").hidden = !row.car;
+	$("car-win-remove").hidden = !cardOf(row.snapshot) || removedNow.has(row.snapshot); // Undo needs its card on show
 }
 
 // ---------- the Car filter, the list and the bar ----------
@@ -351,6 +356,11 @@ onPlainClick($("car-bar-ref"), () => { // the pass's window, or its full picture
 	const row = [cars.bar, ...cars.rows].find((r) => r && r.snapshot === cars.ref);
 	if (row) openWindow(row);
 	else if (cars.ref) window.open("/view/" + cars.ref, "_blank");
+});
+$("car-win-remove").addEventListener("click", () => {
+	const row = cars.win;
+	$("car-win").close();
+	removePass(row);
 });
 $("car-win-close").addEventListener("click", () => $("car-win").close());
 $("car-win").addEventListener("close", () => {
