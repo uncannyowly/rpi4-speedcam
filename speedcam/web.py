@@ -24,6 +24,7 @@ from .rules import display_speed, limit, under_line
 from .runtime import Runtime
 from .weather import WEATHER_LABELS
 from .web_cars import register_car_routes
+from .web_remove import register_remove_routes
 
 STATIC = Path(__file__).parent / "static"
 IMAGE = {"width": MAIN_SIZE[0], "height": MAIN_SIZE[1]}
@@ -209,6 +210,7 @@ def create_app(rt: Runtime, system_cmd=_run_soon, health=None) -> Flask:
 		return path if path is not None and os.path.isfile(path) else None
 
 	register_car_routes(app, rt, _snap_file, PER_PAGE)
+	register_remove_routes(app, rt)
 
 	@app.get("/thumb/<path:p>")
 	def thumb(p):
